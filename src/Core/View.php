@@ -29,7 +29,7 @@ class View
     }
 
     /** @return Component | string */
-    private function capture(string $fichier, array $donnees): COmponent | string
+    private function capture(string $fichier, array $donnees): Component | string
     {
         extract($donnees, EXTR_SKIP);
         ob_start();
