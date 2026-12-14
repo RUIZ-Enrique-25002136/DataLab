@@ -86,6 +86,8 @@ class AuthController
             'success' => $success,
             'email'   => $email,
             'title'   => 'Connexion',
+            'description' => 'Connectez-vous à votre compte SAE S3 pour accéder à votre espace.',
+
         ]);
     }
 
@@ -127,10 +129,8 @@ class AuthController
         }
 
         if (empty($errors)) {
-            if ($this->users->emailExists($email)) {
-                $errors[] = 'Cet email est déjà utilisé.';
-            } elseif ($this->users->loginExists($login)) {
-                $errors[] = 'Ce login est déjà utilisé.';
+            if ($this->users->emailExists($email) || $this->users->loginExists($login)) { //TESTER LE COUPLE EMAIL-LOGIN
+                $errors[] = 'Données de connexion invalides.';
             } else {
                 $token = bin2hex(random_bytes(32));
                 $created = $this->users->create($email, $login, $password, $token);
@@ -164,6 +164,7 @@ class AuthController
             'email'   => $email,
             'login'   => $login,
             'title'   => 'Inscription',
+            'description' => 'Créez votre compte SAE S3 en quelques secondes.',
         ]);
     }
 
@@ -188,6 +189,7 @@ class AuthController
         return $this->view->render('verify', [
             'success' => $success,
             'title'   => 'Vérification du compte',
+            'noindex' => true,
         ]);
     }
 }
