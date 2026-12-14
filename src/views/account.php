@@ -3,49 +3,51 @@
  * @var \App\Models\User $account
  * @var string[]         $errors
  * @var bool             $success
+ *
+ * @var string $title
+ * @var array{id: int, email: string}|null $user
+ * @var string $currentPath
  */
-use App\Core\Csrf;
-?>
-<div class="card">
-    <h1>Mon compte</h1>
 
-    <?php if ($success): ?>
-        <div class="alert alert-success">Votre login a été modifié.</div>
-    <?php endif; ?>
-    <?php if (!empty($errors)): ?>
-        <div class="alert alert-danger">
-            <ul>
-                <?php foreach ($errors as $error): ?>
-                    <li><?= htmlspecialchars($error) ?></li>
-                <?php endforeach; ?>
-            </ul>
-        </div>
-    <?php endif; ?>
+use App\View\Alert;
+use App\View\Button;
+use App\View\Card;
+use App\View\Form;
+use App\View\Head;
+use App\View\Input;
+use App\View\Layout;
+use App\View\Paragraph;
 
-    <p>Email : <?= htmlspecialchars($account->email) ?></p>
-    <p>Login : <?= htmlspecialchars($account->login ?? 'aucun') ?></p>
-    <?php if ($account->createdAt !== null): ?>
-        <p>Inscrit le : <?= htmlspecialchars(date('d/m/Y', (int) strtotime($account->createdAt))) ?></p>
-    <?php endif; ?>
+$children = [new Head('Mon compte')];
 
-    <h2>Modifier mon login</h2>
-    <form method="post" action="/account">
-        <input type="hidden" name="csrf" value="<?= htmlspecialchars(Csrf::token()) ?>">
-        <p>
-            <label for="login">Nouveau login</label><br>
-            <input type="text" id="login" name="login" value="<?= htmlspecialchars($account->login ?? '') ?>" minlength="3" maxlength="30" pattern="[A-Za-z0-9_\-]{3,30}" required>
-        </p>
-        <button type="submit" class="btn btn-primary">Enregistrer</button>
-    </form>
+if ($success) {
+    $children[] = new Alert(['Votre login a été modifié.'], 'success');
+}
+$children[] = new Alert($errors);
 
-    <h2>Supprimer mon compte</h2>
-    <p>Cette action est définitive : toutes vos données seront effacées.</p>
-    <form method="post" action="/account/delete">
-        <input type="hidden" name="csrf" value="<?= htmlspecialchars(Csrf::token()) ?>">
-        <p>
-            <label for="password">Mot de passe pour confirmer</label><br>
-            <input type="password" id="password" name="password" required>
-        </p>
-        <button type="submit" class="btn btn-secondary">Supprimer mon compte</button>
-    </form>
-</div>
+$children[] = new Paragraph(['Email : ' . $account->email]);
+$children[] = new Paragraph(['Login : ' . ($account->login ?? 'aucun')]);
+if ($account->createdAt !== null) {
+    $children[] = new Paragraph([
+            'Inscrit le : ' . date('d/m/Y', (int) strtotime($account->createdAt)),
+    ]);
+}
+
+$children[] = new Head('Modifier mon login', 2);
+$children[] = new Form('post', '/account', [
+        new Input('login', 'Nouveau login', 'text', $account->login ?? '', [
+                'minlength' => 3,
+                'maxlength' => 30,
+                'pattern'   => '[A-Za-z0-9_\-]{3,30}',
+        ]),
+        new Button('Enregistrer', 'action', 'update-login'),
+]);
+
+$children[] = new Head('Supprimer mon compte', 2);
+$children[] = new Paragraph(['Cette action est définitive : toutes vos données seront effacées.']);
+$children[] = new Form('post', '/account/delete', [
+        new Input('password', 'Mot de passe pour confirmer', 'password'),
+        new Button('Supprimer mon compte', 'action', 'delete', 'submit', 'btn btn-secondary'),
+]);
+
+return new Layout($title, $user, [new Card($children)], $currentPath);

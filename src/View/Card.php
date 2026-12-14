@@ -14,6 +14,6 @@
             $class = $this->e($this->class);
             return '<div class="' . $class . '">'
                 . $this->renderAll($this->children)
-                . '</div';
+                . '</div>';
         }
     }

@@ -1,21 +1,31 @@
 <?php
-/** @var string[] $errors */
 /** @var bool $success */
-use App\Core\Csrf;
-?>
-<?php foreach ($errors as $error) : ?>
-    <ul><li><?= htmlspecialchars($error) ?></li></ul>
-<?php endforeach; ?>
+/** @var string[] $errors */
+/** @var bool $isTokenValid */
+/** @var string $token */
+/**
+ * @var string $title
+ * @var array{id: int, email: string}|null $user
+ * @var string $currentPath
+ */
 
-<?php if ($success) : ?>
-    <p>Si cet email existe, un lien vient d'être envoyé</p>
-<?php else: ?>
-    <form method="post" action="/forgot-password">
-        <input type="hidden" name="csrf" value="<?= htmlspecialchars(Csrf::token()) ?>">
-        <p>
-            <label for="email">Email</label><br>
-            <input type="email" id="email" name="email" required>
-        </p>
-        <button type="submit">Envoyer le lien</button>
-    </form>
-<?php endif; ?>
+use App\View\Input;
+use App\View\Form;
+use App\View\Layout;
+use App\View\Paragraph;
+use App\View\Link;
+use App\Core\Csrf;
+use App\View\Button;
+
+foreach ($errors as $error) {
+    echo '<ul><li>' . htmlspecialchars($error) . '</li></ul>';
+}
+
+if ($success) {
+    return new Layout($title, $user ,new Paragraph("Si cet email existe, un lien vient d'être envoyé"), $currentPath);
+} else {
+    return new Layout($title, $user, [new Form("post", "/forgot-password",[
+            new Input("csrf", "", "hidden", Csrf::token()),
+            new Input("email", "Email", "email",),
+            new Button("Envoyer le lien")])], $currentPath);
+}
