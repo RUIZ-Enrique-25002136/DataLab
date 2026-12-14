@@ -14,8 +14,7 @@ use App\View\Form;
 use App\View\Layout;
 use App\View\Head;
 use App\View\Paragraph;
-use App\View\Link;
-use App\Core\Csrf;
+use App\View\Card;
 use App\View\Button;
 
 if ($success) {
@@ -34,16 +33,16 @@ if ($success) {
 return new Layout($title, $user, [
         new Head("S'inscrire"),
         new Form("post", "/register", [
-                new Paragraph([
+                new Card([
                         new Input("email", "Email", "email"),
                 ]),
-                new Paragraph([
+                new Card([
                         new Input("login", "Login", "text", "" , ["minlength" => 3, "maxlength" => 30, "pattern" => "[a-zA-Z0-9._-]{3,30}"]),
                 ]),
-                new Paragraph([
+                new Card([
                         new Input("password", "Mot de passe", "password"),
                 ]),
-                new Paragraph([
+                new Card([
                         new Input("confirmation", "Confirmation mot de passe", "password"),
                 ]),
                 new Button("S'inscrire", "action", "inscription", "submit"),

@@ -19,12 +19,13 @@ use App\View\Link;
 use App\Core\Csrf;
 use App\View\Meta;
 use App\View\Button;
+use App\View\Card;
 
 if ($success) {
     return new Layout($title, $user, [
             new Paragraph(["Connexion réussie. Redirection..."], "success-message"),
             new Meta("refresh", "", "", "1;url=/"),
-            new Paragraph([
+            new Card([
                     new Link("Cliquez ici si vous n'êtes pas redirigé", "/", "btn btn-primary")
             ])
     ], $currentPath);

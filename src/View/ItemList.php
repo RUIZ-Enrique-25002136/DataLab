@@ -12,7 +12,7 @@
         {
             $html = '';
             foreach ($this->items as $item) {
-                $html .= '<li>' . $this.rederAll($item) . '</li>';
+                $html .= '<li>' . $item instanceof Component ? $item->render() : $this->e($item) . '</li>';
             }
             return '<ul>' . $html . '</ul>';
         }

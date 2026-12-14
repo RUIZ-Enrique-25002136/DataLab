@@ -22,7 +22,7 @@ return new Layout($title, $user, [
                 new Head("Mentions légales"),
                 new Paragraph([
                         new Head("1. Présentation du site et cadre pédagogique", 2),
-                        new Paragraph([
+                        new Card([
                                 "Le présent site web est développé dans le cadre de la Situation d'Apprentissage et d'Évaluation (" .
                                 new Strong("SAÉ S3") .
                                 "de 2e année du Bachelor Universitaire de Technologie" .
@@ -30,7 +30,7 @@ return new Layout($title, $user, [
                                 "en Informatique à l'IUT d'Aix-Marseille (Aix-Marseille Université)."
                         ])
                 ], "mentions-section"),
-                new Paragraph([
+                new Card([
                         new Head("2. Éditeur et équipe de développement", 2),
                         new Paragraph([ new Strong("Projet :") . " SAÉ S3 — Développement Web côté serveur" ]),
                         new Paragraph([ new Strong("Équipe de réalisation :") . " Hugo BANTI, Timothée BEGHIN, Vladislav DUMONT, Leny ROSSINES, Enrique RUIZ"]),
@@ -38,7 +38,7 @@ return new Layout($title, $user, [
                         new Paragraph([ new Strong("Établissement d'enseignement :") . " IUT d'Aix-Marseille &bull; Département Informatique (Aix-Marseille Université)"]),
                         new Paragraph([ new Strong("Statut :") . " Projet d'études universitaires sans finalité commerciale"])
                 ], "mentions-section"),
-                new Paragraph([
+                new Card([
                         new Head("3. Hébergement", 2),
                         new Paragraph(["Le site est hébergé par la société " . new Strong("ALWAYSDATA")]),
                         new Paragraph([
@@ -47,7 +47,7 @@ return new Layout($title, $user, [
                                 "Site web : " . new Link("www.alwaysdata.com", "https://www.alwaysdata.com", "")
                         ]),
                 ], "mentions-section"),
-                new Paragraph([
+                new Card([
                         new Head("4. Propriété intellectuelle & crédits", 2),
                         new Paragraph(["L'ensemble des contenus, codes sources, architectures et documentations élaborés dans le cadre de ce projet sont la propriété intellectuelle de leurs auteurs respectifs, conformément aux réglementations académiques applicables."]),
                         new Paragraph([ new Strong("Ressources tierces et attributions :")]),
@@ -56,7 +56,7 @@ return new Layout($title, $user, [
                                 "Typographies : polices système multiplateformes (pile sans-serif système standard)"
                         ])
                 ], "mentions-section"),
-                new Paragraph([
+                new Card([
                         new Head("5. Données personnelles et confidentialité (RGPD)", 2),
                         new Paragraph(["Conformément au Règlement Général sur la Protection des Données (RGPD 2016/679) et à la loi « Informatique et Libertés » modifiée :"]),
                         new ItemList([
@@ -66,11 +66,11 @@ return new Layout($title, $user, [
                                 new Strong("Exercice de vos droits :") . " Conformément à la réglementation, vous bénéficiez d'un droit d'accès, de rectification et d'effacement de vos données personnelles sur simple demande auprès des administrateurs du site."
                         ])
                 ], "mentions-section"),
-                new Paragraph([
+                new Card([
                         new Head("6. Cookies et sessions techniques", 2),
                         new Paragraph(["Ce site utilise uniquement des cookies techniques de session (PHP), indispensables au maintien de la connexion utilisateur et au bon fonctionnement de la navigation. Aucun cookie publicitaire, d'analyse d'audience ou traceur tiers n'est utilisé."])
                 ], "mentions-section"),
-                new Paragraph([
+                new Card([
                         new Head("7. Avertissement & limitation de responsabilité", 2),
                         new Paragraph(["Ce site est une réalisation étudiante à vocation strictement académique et expérimentale. L'équipe décline toute responsabilité en cas de dysfonctionnements temporaires, bogues ou interruptions de service liés à l'environnement d'hébergement ou de développement."])
                 ], "mentions-section"),
