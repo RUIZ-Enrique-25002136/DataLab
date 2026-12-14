@@ -20,7 +20,7 @@ use App\View\ItemList;
 return new Layout($title, $user, [
         new Card([
                 new Head("Mentions légales"),
-                new Paragraph([
+                new Card([
                         new Head("1. Présentation du site et cadre pédagogique", 2),
                         new Card([
                                 "Le présent site web est développé dans le cadre de la Situation d'Apprentissage et d'Évaluation (" .

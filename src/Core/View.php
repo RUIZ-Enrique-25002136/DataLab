@@ -28,14 +28,14 @@ class View
         return new Response($html, $statut);
     }
 
-    /** @return Component */
-    private function capture(string $fichier, array $donnees): string
+    /** @return Component | string */
+    private function capture(string $fichier, array $donnees): COmponent | string
     {
         extract($donnees, EXTR_SKIP);
         ob_start();
         $resultat = require $this->dossier . '/' . $fichier;
         $html = (string) ob_get_clean();
 
-        return $result instanceof Component ? $resultat : $html;
+        return $resultat instanceof Component ? $resultat : $html;
     }
 }

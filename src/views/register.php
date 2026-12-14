@@ -15,6 +15,7 @@ use App\View\Layout;
 use App\View\Head;
 use App\View\Paragraph;
 use App\View\Card;
+use App\View\Alert;
 use App\View\Button;
 
 if ($success) {
@@ -24,9 +25,7 @@ if ($success) {
     ], $currentPath);
 } else {
     if (!empty($error)) {
-        foreach ($errors as $error) {
-            echo '<ul><li>' . htmlspecialchars($error) . '</li></ul>';
-        }
+        return new Layout($title, $user, [new Alert($errors)], $currentPath);
     }
 }
 

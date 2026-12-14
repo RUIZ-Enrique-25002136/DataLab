@@ -14,7 +14,7 @@ use App\View\Form;
 use App\View\Layout;
 use App\View\Paragraph;
 use App\View\Link;
-use App\Core\Csrf;
+use App\View\Alert;
 use App\View\Button;
 
 if ($success) {
@@ -24,17 +24,16 @@ if ($success) {
             ], $currentPath);
 } else {
 
-    foreach ($errors as $error) {
-        echo '<ul><li>' . htmlspecialchars($error) . '</li></ul>';
-    }
+    $child = new Alert($errors);
 
     if ($isTokenValid) {
         return new Layout($title, $user, [
                 new Form('post', '/reset-password', [
-                        new Input('token', '', 'hidden', htmlspecialchars(($token))),
-                        new Paragraph([new Input('password', 'Nouveau mot de passe', 'password', "", ["required"])]),
-                        new Paragraph([new Input('confirmation', 'Confirmation', 'password', "", ["required"])]),
-                        new Button('Réinitialiser', '', '')
+                    new Input('token', '', 'hidden', $token),
+                    new Paragraph([new Input('password', 'Nouveau mot de passe', 'password', "", ["required"])]),
+                    new Paragraph([new Input('confirmation', 'Confirmation', 'password', "", ["required"])]),
+                    new Button('Réinitialiser', '', ''),
+                    $child
                 ])
         ], $currentPath);
     } else {

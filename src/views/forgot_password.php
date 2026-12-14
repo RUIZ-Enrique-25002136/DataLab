@@ -13,20 +13,20 @@ use App\View\Input;
 use App\View\Form;
 use App\View\Layout;
 use App\View\Paragraph;
-use App\View\Link;
-use App\Core\Csrf;
+use App\View\Alert;
 use App\View\Button;
 
-foreach ($errors as $error) {
-    echo '<ul><li>' . htmlspecialchars($error) . '</li></ul>';
-}
+$child = new Alert($errors);
 
 if ($success) {
     return new Layout($title, $user , [
-        new Paragraph(["Si cet email existe, un lien vient d'être envoyé"])
+        new Paragraph(["Si cet email existe, un lien vient d'être envoyé"]),
+        $child,
     ], $currentPath);
 } else {
     return new Layout($title, $user, [new Form("post", "/forgot-password",[
-            new Input("email", "Email", "email",),
-            new Button("Envoyer le lien", "", "")])], $currentPath);
+        new Input("email", "Email", "email",),
+        new Button("Envoyer le lien", "", "")]),
+        $child,
+    ], $currentPath);
 }

@@ -44,7 +44,6 @@ use App\Core\Csrf;
                         <td><?= htmlspecialchars($member->email) ?></td>
                         <td>
                             <form method="post" action="/adminRole?page=<?= $page ?>" class="admin-role-form">
-                                <input type="hidden" name="csrf" value="<?= htmlspecialchars(Csrf::token()) ?>">
                                 <input type="hidden" name="user_id" value="<?= $member->id ?>">
                                 <select name="role" aria-label="Rôle de <?= htmlspecialchars($member->login ?? $member->email) ?>">
                                     <option value="1" <?= $member->role === 1 ? 'selected' : '' ?>>Élève</option>

@@ -20,6 +20,7 @@ use App\Core\Csrf;
 use App\View\Meta;
 use App\View\Button;
 use App\View\Card;
+use App\View\Alert;
 
 if ($success) {
     return new Layout($title, $user, [
@@ -31,9 +32,7 @@ if ($success) {
     ], $currentPath);
 } else {
     if (!empty($error)) {
-        foreach ($errors as $error) {
-            echo '<ul><li>' . htmlspecialchars($error) . '</li></ul>';
-        }
+        return new Layout($title, $user, [ new Alert($errors)], $currentPath);
     }
 }
 
