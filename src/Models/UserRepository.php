@@ -47,6 +47,33 @@ final class UserRepository
     }
 
     /**
+     * Renvoie une page de la liste des membres vérifiés, du plus récent au plus ancien.
+     *
+     * @param int $limit  Nombre de membres par page
+     * @param int $offset Nombre de membres à sauter (pages précédentes)
+     * @return User[]
+     */
+    public function findPage(int $limit, int $offset): array
+    {
+        $query = $this->pdo->prepare('SELECT * FROM `users` WHERE `verified` = TRUE ORDER BY `created_at` DESC, `id` DESC LIMIT :limit OFFSET :offset');
+        $query->bindValue('limit', $limit, PDO::PARAM_INT);
+        $query->bindValue('offset', $offset, PDO::PARAM_INT);
+        $query->execute();
+
+        return array_map(fn(array $row) => $this->hydrate($row), $query->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Compte les membres vérifiés, pour calculer le nombre de pages.
+     *
+     * @return int Nombre de membres vérifiés
+     */
+    public function countMembers(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM `users` WHERE `verified` = TRUE')->fetchColumn();
+    }
+
+    /**
      * Remplace le login d'un compte.
      *
      * @param int    $id    Identifiant du compte
@@ -58,6 +85,43 @@ final class UserRepository
         $query = $this->pdo->prepare('UPDATE `users` SET `login` = :login WHERE `id` = :id');
         try {
             return $query->execute(['login' => $login, 'id' => $id]);
+        } catch (PDOException $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Modifie le rôle d'un compte (1 = Élève, 2 = Professeur, 3 = Admin).
+     *
+     * @param int $id   Identifiant du compte
+     * @param int $role Nouveau rôle (1, 2 ou 3)
+     * @return bool true si le rôle a été enregistré
+     */
+    public function updateRole(int $id, int $role): bool
+    {
+        $query = $this->pdo->prepare('UPDATE `users` SET `role` = :role WHERE `id` = :id');
+        try {
+            return $query->execute(['role' => $role, 'id' => $id]);
+        } catch (PDOException $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Remplace le mot de passe d'un compte par son identifiant.
+     *
+     * @param int    $id            Identifiant du compte
+     * @param string $plainPassword Nouveau mot de passe en clair, haché avant l'enregistrement
+     * @return bool true si le mot de passe a été modifié
+     */
+    public function updatePassword(int $id, string $plainPassword): bool
+    {
+        $query = $this->pdo->prepare('UPDATE `users` SET `password` = :password WHERE `id` = :id');
+        try {
+            return $query->execute([
+                'password' => password_hash($plainPassword, PASSWORD_DEFAULT),
+                'id'       => $id,
+            ]);
         } catch (PDOException $e) {
             return false;
         }
@@ -125,7 +189,7 @@ final class UserRepository
      * @return User
      */
     private function hydrate(array $row): User {
-        return new User($row['id'], $row['email'], $row['password'], (bool) $row['verified'], $row['login'], $row['created_at']);
+        return new User((int) $row['id'], $row['email'], $row['password'], (bool) $row['verified'], (int) ($row['role'] ?? 1), $row['login'], $row['created_at']);
     }     // une ligne SQL -> un objet, en un seul endroit
 
     /**
