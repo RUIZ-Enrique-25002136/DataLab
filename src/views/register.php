@@ -20,8 +20,8 @@ use App\View\Button;
 
 if ($success) {
     return new Layout($title, $user, [
-            new Paragraph("Inscription réussie."),
-            new Paragraph("Veuillez vérifier votre email.")
+            new Paragraph(["Inscription réussie."]),
+            new Paragraph(["Veuillez vérifier votre email."])
     ], $currentPath);
 } else {
     if (!empty($error)) {
@@ -34,7 +34,6 @@ if ($success) {
 return new Layout($title, $user, [
         new Head("S'inscrire"),
         new Form("post", "/register", [
-                new Input("csrf", "", "hidden", Csrf::token()),
                 new Paragraph([
                         new Input("email", "Email", "email"),
                 ]),

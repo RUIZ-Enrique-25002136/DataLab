@@ -19,7 +19,7 @@ use App\View\Button;
 
 if ($success) {
     return new Layout($title, $user, [
-                new Paragraph('Mot de passe réinitialisé'),
+                new Paragraph(['Mot de passe réinitialisé']),
                 new Link('Vous Connecter', '/login', 'btn btn-primary')
             ], $currentPath);
 } else {
@@ -31,7 +31,6 @@ if ($success) {
     if ($isTokenValid) {
         return new Layout($title, $user, [
                 new Form('post', '/reset-password', [
-                        new Input('csrf', '', 'hidden', htmlspecialchars((Csrf::token()))),
                         new Input('token', '', 'hidden', htmlspecialchars(($token))),
                         new Paragraph([new Input('password', 'Nouveau mot de passe', 'password', "", ["required"])]),
                         new Paragraph([new Input('confirmation', 'Confirmation', 'password', "", ["required"])]),
@@ -40,7 +39,7 @@ if ($success) {
         ], $currentPath);
     } else {
         return new Layout($title, $user, [
-                new Paragraph('Lien ivalide')
+                new Paragraph(['Lien ivalide'])
         ], $currentPath);
     }
 }

@@ -15,13 +15,13 @@
     if ($success):
         return new Layout($title, $user, [
             new Head('Email vérifié'),
-            new Paragraph('Votre adresse est confirmée, vous pouvez maintenant vous connecter.'),
+            new Paragraph(['Votre adresse est confirmée, vous pouvez maintenant vous connecter.']),
             new Link("Se connecter", '/login', 'btn btn-primary')]
         , $currentPath);
     else :
         return new Layout($title, $user, [
                 new Head('Lien invalide'),
-                new Paragraph('Ce lien de confirmation est invalide ou a déjà été utilisé.'),
+                new Paragraph(['Ce lien de confirmation est invalide ou a déjà été utilisé.']),
                 new Link("Retour a l'acceuil", '/', 'btn btn-primary')]
         , $currentPath);
     endif;

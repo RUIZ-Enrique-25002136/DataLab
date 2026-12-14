@@ -26,8 +26,8 @@ return new Layout($title, $user, [
                                             new Button("Déconnexion", "", "", "submit", "btn btn-secondary")
                                     ], "card-actions")]
                                  :
-                                    [new Paragraph("Vous n'êtes pas connecté.", "welcome-text"),
-                                     new Paragraph("Veuillez vous identifier ou créer un compte pour accéder à votre espace"),
+                                    [new Paragraph(["Vous n'êtes pas connecté.", "welcome-text"]),
+                                     new Paragraph(["Veuillez vous identifier ou créer un compte pour accéder à votre espace"]),
                                      new Card([
                                              new Link("Connexion", "/login", "btn btn-primary"),
                                              new Link("Créer un compte", "/register", "btn btn-secondary")

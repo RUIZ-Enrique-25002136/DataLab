@@ -39,7 +39,6 @@ if ($success) {
 return new Layout($title, $user, [
         new Head("Connexion"),
         new Form("post", "/login", [
-                new Input("csrf", "", "hidden" , Csrf::token()),
                 new Paragraph([
                         new Input("email", "Email", "email"),
                 ]),

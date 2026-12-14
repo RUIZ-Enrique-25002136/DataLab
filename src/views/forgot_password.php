@@ -22,10 +22,11 @@ foreach ($errors as $error) {
 }
 
 if ($success) {
-    return new Layout($title, $user ,new Paragraph("Si cet email existe, un lien vient d'être envoyé"), $currentPath);
+    return new Layout($title, $user , [
+        new Paragraph(["Si cet email existe, un lien vient d'être envoyé"])
+    ], $currentPath);
 } else {
     return new Layout($title, $user, [new Form("post", "/forgot-password",[
-            new Input("csrf", "", "hidden", Csrf::token()),
             new Input("email", "Email", "email",),
-            new Button("Envoyer le lien")])], $currentPath);
+            new Button("Envoyer le lien", "", "")])], $currentPath);
 }
