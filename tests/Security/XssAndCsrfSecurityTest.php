@@ -1,0 +1,264 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Controller\AccountController;
+use App\Controller\AdminController;
+use App\Controller\AuthController;
+use App\Controller\HomeController;
+use App\Controller\MemberController;
+use App\Controller\PasswordController;
+use App\Core\Csrf;
+use App\Core\Request;
+use App\Core\Router;
+use App\Models\UserRepository;
+use PHPUnit\Framework\TestCase;
+use Tests\Support\DatabaseTestHelper;
+use Tests\Support\MailSpy;
+
+final class XssAndCsrfSecurityTest extends TestCase
+{
+    private PDO $pdo;
+    private UserRepository $repo;
+
+    protected function setUp(): void
+    {
+        DatabaseTestHelper::resetGlobals();
+        $this->pdo = DatabaseTestHelper::createSqlitePdo(bufferedSelect: true);
+        $this->repo = new UserRepository($this->pdo);
+    }
+
+    protected function tearDown(): void
+    {
+        DatabaseTestHelper::resetGlobals();
+    }
+
+    public function testLoginEscapesXssInPrefilledEmail(): void
+    {
+        $payload = '"><script>alert("login")</script>@bad';
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $controller = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/login']));
+        $html = $controller->login(new Request([], [
+            'csrf'     => $csrf,
+            'email'    => $payload,
+            'password' => 'Pass1234',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']))->getContent();
+
+        $this->assertStringNotContainsString('<script>alert("login")</script>', $html);
+        $this->assertStringContainsString('&quot;&gt;&lt;script&gt;alert(&quot;login&quot;)&lt;/script&gt;@bad', $html);
+    }
+
+    public function testRegisterEscapesXssInPrefilledEmailAndLogin(): void
+    {
+        $emailPayload = '"><img src=x onerror=alert(1)>';
+        $loginPayload = '<script>alert("reg")</script>';
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $controller = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/register']));
+        $html = $controller->register(new Request([], [
+            'csrf'         => $csrf,
+            'email'        => $emailPayload,
+            'login'        => $loginPayload,
+            'password'     => '1234',
+            'confirmation' => '1234',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']))->getContent();
+
+        $this->assertStringNotContainsString($emailPayload, $html);
+        $this->assertStringNotContainsString($loginPayload, $html);
+        $this->assertStringContainsString('&lt;script&gt;alert(&quot;reg&quot;)&lt;/script&gt;', $html);
+    }
+
+    public function testResetPasswordEscapesXssInHiddenTokenField(): void
+    {
+        $xssToken = '"><script>alert("tok")</script>';
+        DatabaseTestHelper::insertUser($this->pdo, 'tok@example.com', 'tokuser', 'Pass1234', verifyToken: $xssToken);
+
+        $controller = new PasswordController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/reset-password']));
+        $html = $controller->reset(new Request(['token' => $xssToken], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/reset-password']))->getContent();
+
+        $this->assertStringNotContainsString('<script>alert("tok")</script>', $html);
+        $this->assertStringContainsString('&quot;&gt;&lt;script&gt;alert(&quot;tok&quot;)&lt;/script&gt;', $html);
+    }
+
+    public function testAccountMembersAndAdminViewsEscapeStoredXssPayloads(): void
+    {
+        $xssEmail = '"><script>alert("email")</script>@example.com';
+        $xssLogin = '<svg/onload=alert("login")>';
+
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@example.com', 'admin_clean', 'Pass1234', verified: true, role: 3);
+        $xssId = DatabaseTestHelper::insertUser($this->pdo, $xssEmail, $xssLogin, 'Pass1234', verified: true, role: 1);
+
+        // Account page for user containing XSS strings in DB
+        $_SESSION['user'] = ['id' => $xssId, 'email' => $xssEmail];
+        $accountHtml = (new AccountController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/account'])))
+            ->show(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/account']))
+            ->getContent();
+
+        $this->assertStringNotContainsString($xssEmail, $accountHtml);
+        $this->assertStringNotContainsString($xssLogin, $accountHtml);
+        $this->assertStringContainsString('&lt;svg/onload=alert(&quot;login&quot;)&gt;', $accountHtml);
+
+        // Members page
+        $membersHtml = (new MemberController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/members'])))
+            ->index(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/members']))
+            ->getContent();
+
+        $this->assertStringNotContainsString($xssLogin, $membersHtml);
+        $this->assertStringContainsString('&lt;svg/onload=alert(&quot;login&quot;)&gt;', $membersHtml);
+
+        // Admin role page (including aria-label attribute)
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@example.com'];
+        $adminHtml = (new AdminController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/adminRole'])))
+            ->adminRole(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/adminRole']))
+            ->getContent();
+
+        $this->assertStringNotContainsString($xssEmail, $adminHtml);
+        $this->assertStringNotContainsString($xssLogin, $adminHtml);
+        $this->assertStringContainsString('aria-label="Rôle de &lt;svg/onload=alert(&quot;login&quot;)&gt;"', $adminHtml);
+    }
+
+    public function testPasswordsAreUniquelySaltedAndNeverExposedInHtmlOrDatabasePlaintext(): void
+    {
+        $plain = 'SuperSecretPass#2026!';
+        $this->repo->create('u1@example.com', 'user_one', $plain, 'tok1');
+        $this->repo->create('u2@example.com', 'user_two', $plain, 'tok2');
+
+        $u1 = $this->repo->findByEmail('u1@example.com');
+        $u2 = $this->repo->findByEmail('u2@example.com');
+        $this->assertNotNull($u1);
+        $this->assertNotNull($u2);
+
+        $this->assertNotSame($plain, $u1->passwordHash);
+        $this->assertNotSame($u1->passwordHash, $u2->passwordHash);
+        $this->assertStringStartsWith('$2y$', $u1->passwordHash);
+
+        // Account page must never leak password hash or plaintext
+        $_SESSION['user'] = ['id' => $u1->id, 'email' => $u1->email];
+        $html = (new AccountController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/account'])))
+            ->show(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/account']))
+            ->getContent();
+
+        $this->assertStringNotContainsString($plain, $html);
+        $this->assertStringNotContainsString($u1->passwordHash, $html);
+    }
+
+    public function testEndToEndUserLifecycleThroughRouterAndRealRoutes(): void
+    {
+        $routes = require dirname(__DIR__, 2) . '/config/routes.php';
+
+        $dispatch = function (Request $request) use ($routes): \App\Core\Response {
+            $view = DatabaseTestHelper::createView([
+                'user'        => $_SESSION['user'] ?? null,
+                'currentPath' => $request->getPath(),
+            ]);
+            $factories = [
+                HomeController::class     => fn() => new HomeController($view),
+                AuthController::class     => fn() => new AuthController($this->repo, $view),
+                PasswordController::class => fn() => new PasswordController($this->repo, $view),
+                AccountController::class  => fn() => new AccountController($this->repo, $view),
+                MemberController::class   => fn() => new MemberController($this->repo, $view),
+                AdminController::class    => fn() => new AdminController($this->repo, $view),
+            ];
+            return (new Router($routes, $factories, $view))->dispatch($request);
+        };
+
+        // 1. Register
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+        $rReg = $dispatch(new Request([], [
+            'csrf'         => $csrf,
+            'email'        => 'journey@example.com',
+            'login'        => 'journey_user',
+            'password'     => 'InitialPass1',
+            'confirmation' => 'InitialPass1',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
+        $this->assertSame(200, $rReg->getStatusCode());
+        $this->assertStringContainsString('Inscription réussie.', $rReg->getContent());
+
+        // 2. Extract verification token from captured email and verify
+        $regMail = MailSpy::last();
+        $this->assertNotNull($regMail);
+        $this->assertSame(1, preg_match('#token=([0-9a-f]{64})#', $regMail['message'], $m));
+        $verifyToken = $m[1];
+
+        $rVerify = $dispatch(new Request(['token' => $verifyToken], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/verify?token=' . $verifyToken]));
+        $this->assertStringContainsString('Email vérifié', $rVerify->getContent());
+
+        // 3. Login
+        $rLogin = $dispatch(new Request([], [
+            'csrf'     => $csrf,
+            'email'    => 'journey@example.com',
+            'password' => 'InitialPass1',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
+        $this->assertStringContainsString('Connexion réussie.', $rLogin->getContent());
+        $this->assertSame('journey@example.com', $_SESSION['user']['email'] ?? null);
+
+        // 4. Access /members and /account
+        $rMembers = $dispatch(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/members']));
+        $this->assertSame(200, $rMembers->getStatusCode());
+        $this->assertStringContainsString('journey_user', $rMembers->getContent());
+
+        // 5. Update login via POST /account
+        $rUpdLogin = $dispatch(new Request([], [
+            'csrf'  => $csrf,
+            'login' => 'journey_v2',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account']));
+        $this->assertStringContainsString('Votre Pseudo a été modifié.', $rUpdLogin->getContent());
+
+        // 6. Update password via POST /account/password
+        $rUpdPwd = $dispatch(new Request([], [
+            'csrf'                  => $csrf,
+            'current_password'      => 'InitialPass1',
+            'new_password'          => 'UpdatedPass2',
+            'password_confirmation' => 'UpdatedPass2',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account/password']));
+        $this->assertStringContainsString('Votre mot de passe a été modifié.', $rUpdPwd->getContent());
+
+        // 7. Logout via POST /logout
+        $rLogout = $dispatch(new Request([], [], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/logout']));
+        $this->assertSame(302, $rLogout->getStatusCode());
+        $this->assertSame([], $_SESSION);
+
+        // 8. Request password reset via POST /forgot-password
+        $csrf2 = Csrf::token();
+        $_POST['csrf'] = $csrf2;
+        $rForgot = $dispatch(new Request([], [
+            'csrf'  => $csrf2,
+            'email' => 'journey@example.com',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/forgot-password']));
+        $this->assertStringContainsString('Si cet email existe', $rForgot->getContent());
+
+        $resetMail = MailSpy::last();
+        $this->assertNotNull($resetMail);
+        $this->assertSame(1, preg_match('#token=([0-9a-f]{64})#', $resetMail['message'], $m2));
+        $resetToken = $m2[1];
+
+        // 9. Reset password via POST /reset-password
+        $rReset = $dispatch(new Request([], [
+            'csrf'         => $csrf2,
+            'token'        => $resetToken,
+            'password'     => 'RecoveredPass3',
+            'confirmation' => 'RecoveredPass3',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/reset-password']));
+        $this->assertStringContainsString('Mot de passe réinitialisé', $rReset->getContent());
+
+        // 10. Login with recovered password & delete account
+        $rLogin2 = $dispatch(new Request([], [
+            'csrf'     => $csrf2,
+            'email'    => 'journey@example.com',
+            'password' => 'RecoveredPass3',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
+        $this->assertStringContainsString('Connexion réussie.', $rLogin2->getContent());
+
+        $rDelete = $dispatch(new Request([], [
+            'csrf'     => $csrf2,
+            'password' => 'RecoveredPass3',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account/delete']));
+        $this->assertSame(302, $rDelete->getStatusCode());
+        $this->assertSame('/', $rDelete->getHeaders()['Location'] ?? null);
+        $this->assertNull($this->repo->findByEmail('journey@example.com'));
+    }
+}
