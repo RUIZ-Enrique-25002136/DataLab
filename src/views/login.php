@@ -30,15 +30,12 @@ if ($success) {
                     new Link("Cliquez ici si vous n'êtes pas redirigé", "/", "btn btn-primary")
             ])
     ], $currentPath);
-} else {
-    if (!empty($error)) {
-        return new Layout($title, $user, [ new Alert($errors)], $currentPath);
-    }
 }
 
 return new Layout($title, $user, [
         new Head("Connexion"),
         new Form("post", "/login", [
+                new Alert($errors),
                 new Paragraph([
                         new Input("email", "Email", "email"),
                 ]),

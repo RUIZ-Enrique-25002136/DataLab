@@ -38,7 +38,7 @@ if ($success) {
         ], $currentPath);
     } else {
         return new Layout($title, $user, [
-                new Paragraph(['Lien ivalide'])
+                new Paragraph(['Lien invalide'])
         ], $currentPath);
     }
 }

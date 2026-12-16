@@ -23,15 +23,12 @@ if ($success) {
             new Paragraph(["Inscription réussie."]),
             new Paragraph(["Veuillez vérifier votre email."])
     ], $currentPath);
-} else {
-    if (!empty($error)) {
-        return new Layout($title, $user, [new Alert($errors)], $currentPath);
-    }
 }
 
 return new Layout($title, $user, [
         new Head("S'inscrire"),
         new Form("post", "/register", [
+                new Alert($errors),
                 new Card([
                         new Input("email", "Email", "email"),
                 ]),

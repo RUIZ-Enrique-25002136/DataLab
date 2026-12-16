@@ -19,25 +19,28 @@ use App\View\Input;
 use App\View\Layout;
 use App\View\Link;
 use App\View\Paragraph;
+use App\View\Tag;
 
 $roles = [1 => 'Élève', 2 => 'Professeur', 3 => 'Admin'];
 
-$row = static fn(string $label, string $value): Card => new Card([
-        new Card([$label], 'account-info-label'),
-        new Card([$value], 'account-info-value'),
-], 'account-info-row');
-
-$info = [
-        $row('Email', $account->email),
-        $row('Pseudo', $account->login ?? 'aucun'),
+$lines = [
+    'Email'  => $account->email,
+    'Pseudo' => $account->login ?? 'aucun',
 ];
 if (isset($roles[$account->role])) {
-    $info[] = $row('Rôle', $roles[$account->role]);
+    $lines['Rôle'] = $roles[$account->role];
 }
 if ($account->createdAt !== null) {
-    $info[] = $row('Inscrit le', date('d/m/Y', (int) strtotime($account->createdAt)));
+    $lines['Inscrit le'] = date('d/m/Y', (int) strtotime($account->createdAt));
 }
 
+$info = [];
+foreach ($lines as $label => $value) {
+    $info[] = new Card([
+        new Tag('span', [$label], 'account-info-label'),
+        new Tag('span', [$value], 'account-info-value'),
+    ], 'account-info-row');
+}
 $children = [new Head('Mon compte')];
 
 if ($success) {
