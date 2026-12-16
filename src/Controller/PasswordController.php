@@ -85,7 +85,7 @@ class PasswordController
 
             if (empty($errors)) {
                 try {
-                    if ($this->users->resetPassword($token, $password)) {
+                    if ($token !== '' && $this->users->resetPassword($token, $password)) {
                         $success = true;
                     } else {
                         $errors[] = 'Lien invalide';
@@ -96,7 +96,7 @@ class PasswordController
             }
         }
 
-        $isTokenValid = !$success && $this->users->tokenExists($token);
+        $isTokenValid = !$success && $token !== '' && $this->users->tokenExists($token);
 
         return $this->view->render('reset_password', [
             'errors'       => $errors,

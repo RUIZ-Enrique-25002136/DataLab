@@ -31,7 +31,6 @@
             <a href="/" class="nav-item <?= $currentPath === '/' ? 'active' : '' ?>">Accueil</a>
             <?php if ($user === null): ?>
                 <a href="/login" class="nav-item <?= $currentPath === '/login' ? 'active' : '' ?>">Connexion</a>
-                <a href="/register" class="btn-register <?= $currentPath === '/register' ? 'active' : '' ?>">Inscription</a>
             <?php else: ?>
                 <span class="user-badge"><?= htmlspecialchars($user['email']) ?></span>
                 <a href="/members" class="nav-item <?= $currentPath === '/members' ? 'active' : '' ?>">Membres</a>

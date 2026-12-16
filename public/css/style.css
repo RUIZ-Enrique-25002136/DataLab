@@ -822,10 +822,29 @@ main > ul {
     --success-text: #86efac;
   }
 
+ input[type="text"],
+input[type="email"],
+input[type="password"],
+form:not(.admin-role-form) select {
+    background-color: #0f172a;
+    border-color: #334155;
+    color: #f8fafc;
+  }
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+form:not(.admin-role-form) select:focus {
+  background-color: #0f172a;
+    border-color: #334155;
+    color: #f8fafc;
+  }
+
   input[type="text"],
   input[type="email"],
-  input[type="password"] {
-    background-color: #0f172a;
+  input[type="password"],
+  form:not(.admin-role-form) select {
+  background-color: #0f172a;
     border-color: #334155;
     color: #f8fafc;
   }

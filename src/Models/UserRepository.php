@@ -183,13 +183,144 @@ final class UserRepository
     }
 
     /**
+     * Crée un compte invité en attente d'activation (sans login ni mot de passe).
+     *
+     * @param string $email     Adresse email de l'utilisateur invité
+     * @param int    $role      Rôle attribué (1 = Élève, 2 = Professeur, 3 = Admin)
+     * @param string $tokenHash Empreinte SHA-256 du jeton d'activation
+     * @param string $expiresAt Date d'expiration du jeton (format SQL DATETIME)
+     * @return bool true si le compte invité a été créé
+     */
+    public function createInvited(string $email, int $role, string $tokenHash, string $expiresAt): bool
+    {
+        try {
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO users (email, login, password, role, verified, activation_token, activation_expires_at) VALUES (:email, NULL, NULL, :role, FALSE, :token, :expiresAt)'
+            );
+            return $stmt->execute([
+                'email'     => $email,
+                'role'      => $role,
+                'token'     => $tokenHash,
+                'expiresAt' => $expiresAt,
+            ]);
+        } catch (PDOException $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Cherche un compte non vérifié correspondant à un jeton d'activation encore valide.
+     *
+     * @param string $tokenHash Empreinte SHA-256 du jeton d'activation
+     * @return User|null L'utilisateur trouvé, ou null si le jeton est invalide ou expiré
+     */
+    public function findByActivationToken(string $tokenHash): ?User
+    {
+        if ($tokenHash === '') {
+            return null;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT * FROM users WHERE activation_token = :token AND verified = FALSE AND (activation_expires_at IS NULL OR activation_expires_at > NOW()) LIMIT 1'
+        );
+        $stmt->execute(['token' => $tokenHash]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return $this->hydrate($row);
+    }
+
+    /**
+     * Active un compte invité en définissant son login et son mot de passe, puis invalide le jeton.
+     *
+     * @param string $tokenHash     Empreinte SHA-256 du jeton d'activation
+     * @param string $login         Login choisi par l'utilisateur
+     * @param string $plainPassword Mot de passe en clair, haché avant l'enregistrement
+     * @return bool true si le compte a été activé
+     */
+    public function activateAccount(string $tokenHash, string $login, string $plainPassword): bool
+    {
+        if ($tokenHash === '') {
+            return false;
+        }
+
+        $passwordHash = password_hash($plainPassword, PASSWORD_DEFAULT);
+
+        try {
+            $stmt = $this->pdo->prepare(
+                'UPDATE users SET login = :login, password = :password, verified = TRUE, activation_token = NULL, activation_expires_at = NULL WHERE activation_token = :token AND verified = FALSE AND (activation_expires_at IS NULL OR activation_expires_at > NOW())'
+            );
+            $stmt->execute([
+                'login'    => $login,
+                'password' => $passwordHash,
+                'token'    => $tokenHash,
+            ]);
+            return $stmt->rowCount() > 0;
+        } catch (PDOException $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Renvoie la liste des invitations en attente d'activation, de la plus récente à la plus ancienne.
+     *
+     * @return User[]
+     */
+    public function findPendingInvitations(): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT * FROM users WHERE verified = FALSE AND activation_token IS NOT NULL ORDER BY created_at DESC, id DESC'
+        );
+        $stmt->execute();
+
+        return array_map(fn(array $row): User => $this->hydrate($row), $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Renouvelle le jeton d'activation et sa date d'expiration pour un compte non vérifié.
+     *
+     * @param int    $id        Identifiant du compte invité
+     * @param string $tokenHash Nouvelle empreinte SHA-256 du jeton d'activation
+     * @param string $expiresAt Nouvelle date d'expiration (format SQL DATETIME)
+     * @return bool true si le jeton a été mis à jour
+     */
+    public function refreshActivationToken(int $id, string $tokenHash, string $expiresAt): bool
+    {
+        try {
+            $stmt = $this->pdo->prepare(
+                'UPDATE users SET activation_token = :token, activation_expires_at = :expiresAt WHERE id = :id AND verified = FALSE'
+            );
+            $stmt->execute([
+                'token'     => $tokenHash,
+                'expiresAt' => $expiresAt,
+                'id'        => $id,
+            ]);
+            return $stmt->rowCount() > 0;
+        } catch (PDOException $e) {
+            return false;
+        }
+    }
+
+    /**
      * Transforme une ligne de la table `users` en objet User.
      *
      * @param array<string, mixed> $row Ligne renvoyée par PDO
      * @return User
      */
-    private function hydrate(array $row): User {
-        return new User((int) $row['id'], $row['email'], $row['password'], (bool) $row['verified'], (int) ($row['role'] ?? 1), $row['login'], $row['created_at']);
+    private function hydrate(array $row): User
+    {
+        return new User(
+            (int) $row['id'],
+            (string) $row['email'],
+            isset($row['password']) ? (string) $row['password'] : null,
+            (bool) $row['verified'],
+            (int) ($row['role'] ?? 1),
+            isset($row['login']) ? (string) $row['login'] : null,
+            isset($row['created_at']) ? (string) $row['created_at'] : null,
+            isset($row['activation_expires_at']) ? (string) $row['activation_expires_at'] : null,
+        );
     }     // une ligne SQL -> un objet, en un seul endroit
 
     /**
@@ -201,7 +332,7 @@ final class UserRepository
      */
     public function setToken(string $email, string $token): bool
     {
-        $stmt = $this->pdo->prepare("UPDATE users SET verify_token = ? WHERE email = ?");
+        $stmt = $this->pdo->prepare("UPDATE users SET verify_token = ? WHERE email = ? AND verified = TRUE");
         $stmt->execute([$token, $email]);
         return $stmt->rowCount() > 0;
     }
