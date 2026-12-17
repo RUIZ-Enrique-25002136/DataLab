@@ -2,6 +2,7 @@
 
 use App\Controller\AccountController;
 use App\Controller\AdminController;
+use App\Controller\AdminGroupController;
 use App\Controller\AuthController;
 use App\Controller\PasswordController;
 use App\Controller\HomeController;
@@ -34,4 +35,9 @@ return [
     ['POST', '/admin/users/resend', [AdminController::class, 'resendInvitation']],
     ['GET', '/activate', [AuthController::class, 'activate'], 'Activation du compte', false],
     ['POST', '/activate', [AuthController::class, 'activate']],
+    ['GET',  '/admin/groups', [AdminGroupController::class, 'index'], 'Gestion des groupes', false],
+    ['POST', '/admin/groups/create', [AdminGroupController::class, 'createGroup']],
+    ['POST', '/admin/groups/delete', [AdminGroupController::class, 'deleteGroup']],
+    ['POST', '/admin/groups/assign', [AdminGroupController::class, 'assignStudent']],
+    ['POST', '/admin/groups/status', [AdminGroupController::class, 'updateStatus']],
 ];

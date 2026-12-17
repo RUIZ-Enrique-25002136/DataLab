@@ -2,10 +2,12 @@
 
 use App\Controller\AccountController;
 use App\Controller\AdminController;
+use App\Controller\AdminGroupController;
 use App\Controller\AuthController;
 use App\Controller\PasswordController;
 use App\Controller\HomeController;
 use App\Controller\MemberController;
+use App\Models\GroupRepository;
 use App\Models\UserRepository;
 use App\Core\Database;
 use App\Core\Env;
@@ -24,7 +26,9 @@ Env::charger($root . '/.env');
 session_start();
 
 $request = Request::createFromGlobals();
-$users = new UserRepository(Database::connexion());
+$pdo = Database::connexion();
+$users = new UserRepository($pdo);
+$groups = new GroupRepository($pdo);
 $view = new View($root . '/src/views', [
     'user'        => $_SESSION['user'] ?? null,
     'currentPath' => $request->getPath(),
@@ -32,12 +36,13 @@ $view = new View($root . '/src/views', [
 
 
 $factories = [
-    HomeController::class     => fn() => new HomeController($view),
-    AuthController::class     => fn() => new AuthController($users, $view),
-    PasswordController::class => fn() => new PasswordController($users, $view),
-    AccountController::class  => fn() => new AccountController($users, $view),
-    MemberController::class   => fn() => new MemberController($users, $view),
-    AdminController::class => fn() => new AdminController($users, $view),
+    HomeController::class       => fn() => new HomeController($view),
+    AuthController::class       => fn() => new AuthController($users, $view),
+    PasswordController::class   => fn() => new PasswordController($users, $view),
+    AccountController::class    => fn() => new AccountController($users, $view),
+    MemberController::class     => fn() => new MemberController($users, $view),
+    AdminController::class      => fn() => new AdminController($users, $view),
+    AdminGroupController::class => fn() => new AdminGroupController($users, $groups, $view),
 ];
 $router = new Router(require $root . '/config/routes.php', $factories, $view);
 $router->dispatch($request)->send();
