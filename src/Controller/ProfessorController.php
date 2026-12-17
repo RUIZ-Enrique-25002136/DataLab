@@ -138,6 +138,76 @@ class ProfessorController
     }
 
     /**
+     * Ajoute un élève à un groupe TD/TP lié aux séances du professeur (POST /professor/groups/add-student).
+     */
+    public function addStudent(Request $request): Response
+    {
+        $auth = $this->requireProfessor();
+        if ($auth instanceof Response) {
+            return $auth;
+        }
+        if (!Csrf::check()) {
+            return $this->renderPage($auth, ['Session expirée, veuillez réessayer.']);
+        }
+
+        $groupId = filter_var($request->get('group_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $userId = filter_var($request->get('user_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($groupId === false || $userId === false) {
+            return $this->renderPage($auth, ['Données invalides.']);
+        }
+
+        $group = $this->groups->findById($groupId);
+        if ($group === null || !$this->canManageGroup($auth, $group->id)) {
+            return $this->renderPage($auth, ['Groupe introuvable ou accès refusé.']);
+        }
+
+        $student = $this->users->findById($userId);
+        if ($student === null || $student->role !== User::ROLE_STUDENT) {
+            return $this->renderPage($auth, ['Élève introuvable.']);
+        }
+
+        if (!$this->groups->assignStudent($student->id, $group->id)) {
+            return $this->renderPage($auth, ['Impossible d’ajouter cet élève au groupe.']);
+        }
+
+        return $this->renderPage($auth, [], "{$student->displayName()} a été ajouté au groupe « {$group->name} ».");
+    }
+
+    /**
+     * Retire un élève d'un groupe TD/TP lié aux séances du professeur (POST /professor/groups/remove-student).
+     */
+    public function removeStudent(Request $request): Response
+    {
+        $auth = $this->requireProfessor();
+        if ($auth instanceof Response) {
+            return $auth;
+        }
+        if (!Csrf::check()) {
+            return $this->renderPage($auth, ['Session expirée, veuillez réessayer.']);
+        }
+
+        $groupId = filter_var($request->get('group_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $userId = filter_var($request->get('user_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($groupId === false || $userId === false) {
+            return $this->renderPage($auth, ['Données invalides.']);
+        }
+
+        $group = $this->groups->findById($groupId);
+        if ($group === null || !$this->canManageGroup($auth, $group->id)) {
+            return $this->renderPage($auth, ['Groupe introuvable ou accès refusé.']);
+        }
+
+        $student = $this->users->findById($userId);
+        if ($student === null || $student->role !== User::ROLE_STUDENT) {
+            return $this->renderPage($auth, ['Élève introuvable.']);
+        }
+
+        $this->groups->removeStudentFromGroup($student->id, $group->id);
+
+        return $this->renderPage($auth, [], "{$student->displayName()} a été retiré du groupe « {$group->name} ».");
+    }
+
+    /**
      * Charge les séances, les groupes et les affectations puis rend `professor_sessions`.
      *
      * @param string[] $errors
@@ -153,15 +223,40 @@ class ProfessorController
             $assignedGroups[$session->id] = $this->sessions->findAssignedGroupIds($session->id);
         }
 
+        $allGroups = $this->groups->findAll();
+        if ($user->isAdmin()) {
+            $managedGroups = $allGroups;
+        } else {
+            $allowedGroupIds = $this->sessions->findGroupIdsForProfessor($user->id);
+            $managedGroups = array_values(array_filter(
+                $allGroups,
+                fn($group) => in_array($group->id, $allowedGroupIds, true)
+            ));
+        }
+
+        $groupMembers = [];
+        foreach ($managedGroups as $group) {
+            $groupMembers[$group->id] = $this->groups->findMembers($group->id);
+        }
+
         return $this->view->render('professor_sessions', [
             'sessions'       => $sessions,
-            'groups'         => $this->groups->findAll(),
+            'groups'         => $allGroups,
             'assignedGroups' => $assignedGroups,
+            'managedGroups'  => $managedGroups,
+            'groupMembers'   => $groupMembers,
+            'students'       => $this->users->findAllStudents(),
             'errors'         => $errors,
             'success'        => $success,
             'title'          => 'Mes séances TD / TP',
             'noindex'        => true,
         ]);
+    }
+
+    private function canManageGroup(User $user, int $groupId): bool
+    {
+        return $user->isAdmin()
+            || in_array($groupId, $this->sessions->findGroupIdsForProfessor($user->id), true);
     }
 
     private function requireProfessor(): User|Response

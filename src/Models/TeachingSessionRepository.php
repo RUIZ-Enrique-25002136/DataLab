@@ -78,6 +78,24 @@ final class TeachingSessionRepository
     }
 
     /**
+     * Renvoie les IDs distincts des groupes assignés aux séances d'un professeur.
+     *
+     * @return int[]
+     */
+    public function findGroupIdsForProfessor(int $professorId): array
+    {
+        $request = $this->pdo->prepare(
+            'SELECT DISTINCT sg.`group_id`
+             FROM `session_groups` sg
+             INNER JOIN `teaching_sessions` ts ON ts.`id` = sg.`session_id`
+             WHERE ts.`professor_id` = :professor_id'
+        );
+        $request->execute(['professor_id' => $professorId]);
+
+        return array_map('intval', $request->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
      * @param int[] $groupIds
      */
     public function setGroups(int $sessionId, array $groupIds): bool
