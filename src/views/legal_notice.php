@@ -16,6 +16,7 @@ use App\View\Link;
 use App\View\Card;
 use App\View\Strong;
 use App\View\ItemList;
+use App\View\Tag;
 
 return new Layout($title, $user, [
         new Card([
@@ -25,9 +26,9 @@ return new Layout($title, $user, [
                         new Card([
                                 "Le présent site web est développé dans le cadre de la Situation d'Apprentissage et d'Évaluation (" ,
                                 new Strong("SAÉ S3") ,
-                                "de 2e année du Bachelor Universitaire de Technologie" ,
+                                ") de 2e année du Bachelor Universitaire de Technologie(" ,
                                 new Strong("BUT") ,
-                                "en Informatique à l'IUT d'Aix-Marseille (Aix-Marseille Université)."
+                                ") en Informatique à l'IUT d'Aix-Marseille (Aix-Marseille Université)."
                         ])
                 ], "mentions-section"),
                 new Card([
@@ -35,7 +36,7 @@ return new Layout($title, $user, [
                         new Paragraph([ new Strong("Projet :") , " SAÉ S3 — Développement Web côté serveur" ]),
                         new Paragraph([ new Strong("Équipe de réalisation :") , " Hugo BANTI, Timothée BEGHIN, Vladislav DUMONT, Leny ROSSINES, Enrique RUIZ"]),
                         new Paragraph([ new Strong("Directeur de la publication :") , " Enrique RUIZ (représentant de l'équipe étudiante SAÉ S3)"]),
-                        new Paragraph([ new Strong("Établissement d'enseignement :") , " IUT d'Aix-Marseille &bull; Département Informatique (Aix-Marseille Université)"]),
+                        new Paragraph([ new Strong("Établissement d'enseignement :") , " IUT d'Aix-Marseille • Département Informatique (Aix-Marseille Université)"]),
                         new Paragraph([ new Strong("Statut :") , " Projet d'études universitaires sans finalité commerciale"])
                 ], "mentions-section"),
                 new Card([
@@ -52,18 +53,22 @@ return new Layout($title, $user, [
                         new Paragraph(["L'ensemble des contenus, codes sources, architectures et documentations élaborés dans le cadre de ce projet sont la propriété intellectuelle de leurs auteurs respectifs, conformément aux réglementations académiques applicables."]),
                         new Paragraph([ new Strong("Ressources tierces et attributions :")]),
                         new ItemList([
-                                "Icônes : créations fournies par " , new Link("Icons8", "https://icons8.com", "") ,  "utilisées avec attribution conformément à leurs conditions d'utilisation.",
-                                "Typographies : polices système multiplateformes (pile sans-serif système standard)"
+                            new Tag('span', [
+                                "Icônes : créations fournies par ",
+                                new Link("Icons8", "https://icons8.com", ""),
+                                " utilisées avec attribution conformément à leurs conditions d'utilisation."
+                            ]),
+                            "Typographies : polices système multiplateformes (pile sans-serif système standard)"
                         ])
                 ], "mentions-section"),
                 new Card([
                         new Head("5. Données personnelles et confidentialité (RGPD)", 2),
                         new Paragraph(["Conformément au Règlement Général sur la Protection des Données (RGPD 2016/679) et à la loi « Informatique et Libertés » modifiée :"]),
                         new ItemList([
-                                new Strong("Données collectées :") , " Les adresses e-mail ainsi que les mots de passe nécessaires à la création, à l'accès et à la gestion du compte utilisateur.",
-                                new Strong("Finalité du traitement :") , " Gestion exclusive de l'authentification et de l'accès aux fonctionnalités du site réservées aux membres.",
-                                new Strong("Durée de conservation :") , " Les données sont conservées strictement pendant la période d'évaluation et de soutenance pédagogique du projet. Aucune donnée n'est cédée, vendue ou transmise à des tiers.",
-                                new Strong("Exercice de vos droits :") , " Conformément à la réglementation, vous bénéficiez d'un droit d'accès, de rectification et d'effacement de vos données personnelles sur simple demande auprès des administrateurs du site."
+                            new Tag('span', [new Strong("Données collectées :"), " Les adresses e-mail ainsi que les mots de passe nécessaires à la création, à l'accès et à la gestion du compte utilisateur."]),
+                            new Tag('span', [new Strong("Finalité du traitement :"), " Gestion exclusive de l'authentification et de l'accès aux fonctionnalités du site réservées aux membres."]),
+                            new Tag('span', [new Strong("Durée de conservation :"), " Les données sont conservées strictement pendant la période d'évaluation et de soutenance pédagogique du projet. Aucune donnée n'est cédée, vendue ou transmise à des tiers."]),
+                            new Tag('span', [new Strong("Exercice de vos droits :"), " Conformément à la réglementation, vous bénéficiez d'un droit d'accès, de rectification et d'effacement de vos données personnelles sur simple demande auprès des administrateurs du site."])
                         ])
                 ], "mentions-section"),
                 new Card([

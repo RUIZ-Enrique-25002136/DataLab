@@ -13,6 +13,6 @@ final class Paragraph extends Component
         $html = '';
         $class = $this->e($this->class);
         $html = $this->renderAll($this->children);
-        return '<p' . $class . '>' . $html . '</p>';
+        return '<p ' . $class . '>' . $html . '</p>';
     }
 }
