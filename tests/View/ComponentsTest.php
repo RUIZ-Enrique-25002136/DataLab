@@ -310,6 +310,29 @@ final class ComponentsTest extends TestCase
         $logoutPath = (new Layout('Bye', ['email' => 'a@b.fr'], [], '/logout'))->render();
         $this->assertStringContainsString('<a href="/logout" class="nav-item nav-logout">Déconnexion</a>', $logoutPath);
         $this->assertStringNotContainsString(' active"', $logoutPath);
+
+        // Navigation dépendante du rôle : élève, prof, rôle omis ou inconnu ne voient pas les liens admin
+        foreach ([null, 0, 1, 2, 4, 99] as $role) {
+            $u = $role === null ? ['email' => 'u@b.fr'] : ['email' => 'u@b.fr', 'role' => $role];
+            $html = (new Layout('T', $u, [], '/'))->render();
+            $this->assertStringNotContainsString('/admin/groups', $html);
+            $this->assertStringNotContainsString('/adminRole', $html);
+        }
+
+        // Administrateur : voit Groupes et Rôles avec classe active sur le chemin courant, mais pas /admin/users/new
+        $adminGroups = (new Layout('G', ['id' => 1, 'email' => 'a@univ-amu.fr', 'role' => 3], [], '/admin/groups'))->render();
+        $this->assertStringContainsString('<a href="/admin/groups" class="nav-item active">Groupes</a>', $adminGroups);
+        $this->assertStringContainsString('<a href="/adminRole" class="nav-item">Rôles</a>', $adminGroups);
+        $this->assertStringNotContainsString('/admin/users/new', $adminGroups);
+
+        $adminRoles = (new Layout('R', ['id' => 1, 'email' => 'a@univ-amu.fr', 'role' => 3], [], '/adminRole'))->render();
+        $this->assertStringContainsString('<a href="/admin/groups" class="nav-item">Groupes</a>', $adminRoles);
+        $this->assertStringContainsString('<a href="/adminRole" class="nav-item active">Rôles</a>', $adminRoles);
+
+        // Cast (int) sur role : chaîne '3' traitée comme admin
+        /** @phpstan-ignore argument.type */
+        $adminStringRole = (new Layout('S', ['email' => 'a@univ-amu.fr', 'role' => '3'], [], '/'))->render();
+        $this->assertStringContainsString('href="/admin/groups"', $adminStringRole);
     }
 
     public function testAuditEdgeCasesAcrossComponents(): void

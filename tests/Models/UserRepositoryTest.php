@@ -606,4 +606,29 @@ final class UserRepositoryTest extends TestCase
         $this->expectException(PDOException::class);
         $brokenRepo->findPendingInvitations();
     }
+
+    public function testFindAllStudentsFiltersVerifiedStudentsAndSortsByLoginThenEmail(): void
+    {
+        $this->assertSame([], $this->repo->findAllStudents());
+
+        $sZoe = DatabaseTestHelper::insertUser($this->pdo, 'zoe@etu.univ-amu.fr', 'zoe', 'Pass1234', verified: true, role: User::ROLE_STUDENT);
+        $sAlice = DatabaseTestHelper::insertUser($this->pdo, 'alice@etu.univ-amu.fr', 'alice', 'Pass1234', verified: true, role: User::ROLE_STUDENT);
+        $sNullA = DatabaseTestHelper::insertUser($this->pdo, 'a.null@etu.univ-amu.fr', null, 'Pass1234', verified: true, role: User::ROLE_STUDENT);
+        $sNullB = DatabaseTestHelper::insertUser($this->pdo, 'b.null@etu.univ-amu.fr', null, 'Pass1234', verified: true, role: User::ROLE_STUDENT);
+
+        // Exclus : non vérifié, invité, professeur, admin, rôles invalides
+        DatabaseTestHelper::insertUser($this->pdo, 'unv@etu.univ-amu.fr', 'unv', 'Pass1234', verified: false, role: User::ROLE_STUDENT);
+        DatabaseTestHelper::insertUser($this->pdo, 'inv@etu.univ-amu.fr', null, null, verified: false, role: User::ROLE_STUDENT, activationToken: hash('sha256', 't'));
+        DatabaseTestHelper::insertUser($this->pdo, 'prof@univ-amu.fr', 'prof', 'Pass1234', verified: true, role: User::ROLE_TEACHER);
+        DatabaseTestHelper::insertUser($this->pdo, 'admin@univ-amu.fr', 'admin', 'Pass1234', verified: true, role: User::ROLE_ADMIN);
+        DatabaseTestHelper::insertUser($this->pdo, 'r0@univ-amu.fr', 'r0', 'Pass1234', verified: true, role: 0);
+        DatabaseTestHelper::insertUser($this->pdo, 'r4@univ-amu.fr', 'r4', 'Pass1234', verified: true, role: 4);
+
+        $students = $this->repo->findAllStudents();
+        $this->assertSame([$sNullA, $sNullB, $sAlice, $sZoe], array_map(fn(User $u) => $u->id, $students));
+
+        $brokenRepo = new UserRepository(DatabaseTestHelper::createBrokenPdo());
+        $this->expectException(PDOException::class);
+        $brokenRepo->findAllStudents();
+    }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controller\AccountController;
 use App\Controller\AdminController;
+use App\Controller\AdminGroupController;
 use App\Controller\AuthController;
 use App\Controller\HomeController;
 use App\Controller\MemberController;
@@ -11,6 +12,7 @@ use App\Controller\PasswordController;
 use App\Core\Csrf;
 use App\Core\Request;
 use App\Core\Router;
+use App\Models\GroupRepository;
 use App\Models\UserRepository;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\DatabaseTestHelper;
@@ -278,6 +280,7 @@ final class XssAndCsrfSecurityTest extends TestCase
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
         $this->assertStringContainsString('Connexion réussie.', $rLogin->getContent());
         $this->assertSame('journey@etu.univ-amu.fr', $_SESSION['user']['email'] ?? null);
+        $this->assertSame(2, $_SESSION['user']['role'] ?? null);
 
         // 4. Access /members and /account
         $rMembers = $dispatch(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/members']));
@@ -343,5 +346,48 @@ final class XssAndCsrfSecurityTest extends TestCase
         $this->assertSame(302, $rDelete->getStatusCode());
         $this->assertSame('/', $rDelete->getHeaders()['Location'] ?? null);
         $this->assertNull($this->repo->findByEmail('journey@etu.univ-amu.fr'));
+    }
+
+    public function testAdminGroupsCrossControllerRolePromotionAndStaleSessionNav(): void
+    {
+        $groups = new GroupRepository($this->pdo);
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@univ-amu.fr', 'adm_g', 'AdminPass1', verified: true, role: 3);
+        $stuId = DatabaseTestHelper::insertUser($this->pdo, 'stu@etu.univ-amu.fr', 'stu_g', 'StuPass123', verified: true, role: 1);
+        $tdId = $groups->create('TD "1" <x>', 'TD');
+        $groups->assignStudent($stuId, $tdId);
+
+        // Promouvoir l'élève en professeur via /adminRole ne supprime pas son appartenance dans group_members
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@univ-amu.fr', 'role' => 3];
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+        $adminCtrl = new AdminController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/adminRole']));
+        $adminCtrl->adminRole(new Request([], [
+            'csrf'    => $csrf,
+            'user_id' => (string) $stuId,
+            'role'    => '2',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/adminRole']));
+
+        $this->assertSame(2, $this->repo->findById($stuId)?->role);
+        // Documente l'anomalie : l'ancien élève reste dans group_members et est toujours compté dans countMembers()
+        $this->assertSame(1, $groups->countMembers($tdId));
+
+        // Et côté AdminGroupController, il n'est plus retirable via POST /admin/groups/assign car role !== ROLE_STUDENT !
+        $groupCtrl = new AdminGroupController($this->repo, $groups, DatabaseTestHelper::createView(['currentPath' => '/admin/groups']));
+        $rRemove = $groupCtrl->assignStudent(new Request([], [
+            'csrf'     => $csrf,
+            'user_id'  => (string) $stuId,
+            'group_id' => '0',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/groups/assign']));
+        $this->assertStringContainsString('Élève introuvable.', $rRemove->getContent());
+        $this->assertSame(1, $groups->countMembers($tdId));
+
+        // Et dans Layout, si un admin est rétrogradé en BDD sans renouveler sa session, le lien reste affiché dans la nav
+        // mais GET /admin/groups le rejette côté serveur (302 /)
+        $this->repo->updateRole($adminId, 1);
+        $homeCtrl = new HomeController(DatabaseTestHelper::createView(['user' => $_SESSION['user'], 'currentPath' => '/']));
+        $this->assertStringContainsString('href="/admin/groups"', $homeCtrl->index(new Request([], [], ['REQUEST_URI' => '/']))->getContent());
+        $rBlocked = $groupCtrl->index(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/admin/groups']));
+        $this->assertSame(302, $rBlocked->getStatusCode());
+        $this->assertSame('/', $rBlocked->getHeaders()['Location'] ?? null);
     }
 }

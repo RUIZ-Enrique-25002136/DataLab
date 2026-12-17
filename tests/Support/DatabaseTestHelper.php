@@ -55,6 +55,7 @@ final class DatabaseTestHelper
         $pdo = new PDO('sqlite::memory:');
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $pdo->exec('PRAGMA foreign_keys = ON;');
 
         if ($bufferedSelect) {
             $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [BufferedSelectStatement::class]);
@@ -74,6 +75,24 @@ final class DatabaseTestHelper
                 activation_expires_at DATETIME DEFAULT NULL
             );
             CREATE INDEX idx_user_activation_token ON users (activation_token);
+
+            CREATE TABLE student_groups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name VARCHAR(50) NOT NULL,
+                type TEXT NOT NULL CHECK (type IN ('TD', 'TP')),
+                parent_id INTEGER DEFAULT NULL,
+                status TEXT NOT NULL DEFAULT 'provisional' CHECK (status IN ('provisional', 'final')),
+                CONSTRAINT fk_group_parent FOREIGN KEY (parent_id) REFERENCES student_groups(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE group_members (
+                group_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                assigned_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (group_id, user_id),
+                CONSTRAINT fk_gm_group FOREIGN KEY (group_id) REFERENCES student_groups(id) ON DELETE CASCADE,
+                CONSTRAINT fk_gm_user  FOREIGN KEY (user_id)  REFERENCES users(id) ON DELETE CASCADE
+            );
         SQL);
 
         return $pdo;
@@ -120,6 +139,38 @@ final class DatabaseTestHelper
         ]);
 
         return (int) $pdo->lastInsertId();
+    }
+
+    public static function insertGroup(
+        PDO $pdo,
+        string $name,
+        string $type = 'TD',
+        ?int $parentId = null,
+        string $status = 'provisional',
+    ): int {
+        $stmt = $pdo->prepare(
+            'INSERT INTO student_groups (name, type, parent_id, status)
+             VALUES (:name, :type, :parent_id, :status)'
+        );
+        $stmt->execute([
+            'name'      => $name,
+            'type'      => $type,
+            'parent_id' => $parentId,
+            'status'    => $status,
+        ]);
+
+        return (int) $pdo->lastInsertId();
+    }
+
+    public static function insertGroupMember(PDO $pdo, int $groupId, int $userId): void
+    {
+        $stmt = $pdo->prepare(
+            'INSERT INTO group_members (group_id, user_id) VALUES (:group_id, :user_id)'
+        );
+        $stmt->execute([
+            'group_id' => $groupId,
+            'user_id'  => $userId,
+        ]);
     }
 
     /**

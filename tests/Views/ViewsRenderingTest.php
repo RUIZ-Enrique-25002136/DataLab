@@ -393,4 +393,80 @@ final class ViewsRenderingTest extends TestCase
         // 1 formulaire d'invitation + 3 formulaires de renvoi = 4 champs CSRF
         $this->assertSame(4, substr_count($popHtml, 'name="csrf" value="' . Csrf::token() . '"'));
     }
+
+    public function testAdminGroupsViewRendersEmptyPopulatedEscapesXssAndDocumentsHtmlDefects(): void
+    {
+        $view = DatabaseTestHelper::createView([
+            'user'        => ['id' => 1, 'email' => 'admin@univ-amu.fr', 'role' => 3],
+            'currentPath' => '/admin/groups',
+        ]);
+
+        // État vide + bannières succès vide ('') et erreurs simultanées
+        $emptyHtml = $view->render('admin_groups', [
+            'groups'          => [],
+            'tdGroups'        => [],
+            'memberCounts'    => [],
+            'students'        => [],
+            'studentGroupMap' => [],
+            'errors'          => ['Err <i>x</i>'],
+            'success'         => '',
+            'title'           => 'Gestion des groupes',
+        ])->getContent();
+
+        $this->assertStringContainsString('<h1>Gestion des groupes</h1>', $emptyHtml);
+        $this->assertStringContainsString('<ul class="alert alert-success"><li></li></ul>', $emptyHtml);
+        $this->assertStringContainsString('Err &lt;i&gt;x&lt;/i&gt;', $emptyHtml);
+        $this->assertStringContainsString('Groupes existants (0)', $emptyHtml);
+        $this->assertStringContainsString('Aucun groupe créé pour le moment.', $emptyHtml);
+        $this->assertStringContainsString('Assigner les élèves (0)', $emptyHtml);
+        $this->assertStringContainsString('Aucun élève vérifié pour le moment.', $emptyHtml);
+        $this->assertStringNotContainsString('finalize_all', $emptyHtml);
+        $this->assertSame(1, substr_count($emptyHtml, 'name="csrf" value="' . Csrf::token() . '"'));
+        // Défauts HTML documentés : <br></br> et label for="parent-id" orphelin
+        $this->assertSame(2, substr_count($emptyHtml, '<br></br>'));
+        $this->assertStringContainsString('<label for="parent-id">TD parent (obligatoire pour un TP)</label>', $emptyHtml);
+        $this->assertStringNotContainsString('id="parent-id"', $emptyHtml);
+
+        // État peuplé : TD provisoire, TP final rattaché, TP orphelin (parent absent de tdGroups), XSS
+        $td = new \App\Models\StudentGroup(1, 'TD <b>1</b>', 'TD', null, 'provisional');
+        $tp = new \App\Models\StudentGroup(2, 'TP <script>x</script>', 'TP', 1, 'final');
+        $tpOrphan = new \App\Models\StudentGroup(3, 'TP Solo', 'TP', 999, 'provisional');
+        $s1 = new User(10, 's1@etu.univ-amu.fr', 'h', true, 1, '<b>eleve1</b>');
+        $s2 = new User(11, 's2@etu.univ-amu.fr', 'h', true, 1, 'eleve2');
+        $s3 = new User(12, 's3@etu.univ-amu.fr', 'h', true, 1, 'eleve3');
+
+        $popHtml = $view->render('admin_groups', [
+            'groups'          => [$td, $tp, $tpOrphan],
+            'tdGroups'        => [$td],
+            'memberCounts'    => [1 => 12], // 2 et 3 absents -> fallback 0
+            'students'        => [$s1, $s2, $s3],
+            'studentGroupMap' => [10 => 2, 11 => 9999], // 9999 inexistant, 12 absent -> fallback 0 (Aucun groupe)
+            'errors'          => [],
+            'success'         => 'Succès <b>ok</b>',
+            'title'           => 'Gestion des groupes',
+        ])->getContent();
+
+        $this->assertStringContainsString('Succès &lt;b&gt;ok&lt;/b&gt;', $popHtml);
+        $this->assertStringNotContainsString('<script>x</script>', $popHtml);
+        $this->assertStringContainsString('TD &lt;b&gt;1&lt;/b&gt;', $popHtml);
+        $this->assertStringContainsString('TP &lt;script&gt;x&lt;/script&gt;', $popHtml);
+        $this->assertStringContainsString('&lt;b&gt;eleve1&lt;/b&gt;', $popHtml);
+        $this->assertStringContainsString('Groupes existants (3)', $popHtml);
+        $this->assertStringContainsString('Assigner les élèves (3)', $popHtml);
+        $this->assertStringContainsString('Passer définitif', $popHtml);
+        $this->assertStringContainsString('Repasser provisoire', $popHtml);
+        $this->assertStringContainsString('<td>12</td>', $popHtml);
+        $this->assertStringContainsString('<td>0</td>', $popHtml);
+        $this->assertStringContainsString('<td>—</td>', $popHtml);
+        $this->assertStringContainsString('<option value="2" selected>TP &lt;script&gt;x&lt;/script&gt; (TP - TD &lt;b&gt;1&lt;/b&gt;)</option>', $popHtml);
+        $this->assertStringContainsString('<option value="3">TP Solo (TP)</option>', $popHtml);
+        $this->assertStringContainsString('<option value="0" selected>Aucun groupe</option>', $popHtml);
+        // Défaut HTML documenté : Tag('input') ferme la balise void <input ...></input>
+        $this->assertStringContainsString('<input type="hidden" name="status" value="final"></input>', $popHtml);
+        $this->assertStringContainsString('<input type="hidden" name="status" value="provisional"></input>', $popHtml);
+        // CSRF : 1 création + 1 finalize_all + 2*3 (status + delete) + 3 (assign) = 11
+        $this->assertSame(11, substr_count($popHtml, 'name="csrf" value="' . Csrf::token() . '"'));
+        // 3 options sélectionnées : parent_id=0 (création), group_id=2 (s1), group_id=0 (s3) ; s2 pointe vers 9999 inexistant
+        $this->assertSame(3, substr_count($popHtml, ' selected>'));
+    }
 }

@@ -160,7 +160,26 @@ final class AuthControllerTest extends TestCase
         $this->assertStringContainsString('<meta charset= http-equiv=refresh name= content=1;url=/>', $html);
         $this->assertStringNotContainsString('action="/login"', $html);
         $this->assertSame([true], SessionSpy::$regenerated);
-        $this->assertSame(['id' => $id, 'email' => 'alice@example.com'], $_SESSION['user']);
+        $this->assertSame(['id' => $id, 'email' => 'alice@example.com', 'role' => 1], $_SESSION['user']);
+    }
+
+    public function testLoginStoresTeacherAndAdminRolesInSession(): void
+    {
+        foreach ([2 => 'prof@example.com', 3 => 'admin@example.com'] as $role => $email) {
+            DatabaseTestHelper::resetGlobals();
+            $id = DatabaseTestHelper::insertUser($this->pdo, $email, "user_r{$role}", 'Secret1234', verified: true, role: $role);
+            $csrf = Csrf::token();
+            $_POST['csrf'] = $csrf;
+
+            $response = $this->makeController()->login(new Request([], [
+                'csrf'     => $csrf,
+                'email'    => $email,
+                'password' => 'Secret1234',
+            ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
+
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame(['id' => $id, 'email' => $email, 'role' => $role], $_SESSION['user']);
+        }
     }
 
     public function testRegisterFormAndRegisterRedirectToLoginWithoutSideEffects(): void

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 use App\Controller\AccountController;
 use App\Controller\AdminController;
+use App\Controller\AdminGroupController;
 use App\Controller\AuthController;
 use App\Controller\HomeController;
 use App\Controller\MemberController;
 use App\Controller\PasswordController;
+use App\Core\Csrf;
 use App\Core\Request;
 use App\Core\Router;
+use App\Models\GroupRepository;
 use App\Models\UserRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -19,6 +22,7 @@ final class RoutingIntegrationTest extends TestCase
 {
     private PDO $pdo;
     private UserRepository $repo;
+    private GroupRepository $groups;
 
     /** @var array<int, array<int, mixed>> */
     private array $routes;
@@ -28,6 +32,7 @@ final class RoutingIntegrationTest extends TestCase
         DatabaseTestHelper::resetGlobals();
         $this->pdo = DatabaseTestHelper::createSqlitePdo();
         $this->repo = new UserRepository($this->pdo);
+        $this->groups = new GroupRepository($this->pdo);
         $this->routes = require dirname(__DIR__, 2) . '/config/routes.php';
     }
 
@@ -44,12 +49,13 @@ final class RoutingIntegrationTest extends TestCase
         ]);
 
         return new Router($this->routes, [
-            HomeController::class     => fn() => new HomeController($view),
-            AuthController::class     => fn() => new AuthController($this->repo, $view),
-            PasswordController::class => fn() => new PasswordController($this->repo, $view),
-            AccountController::class  => fn() => new AccountController($this->repo, $view),
-            MemberController::class   => fn() => new MemberController($this->repo, $view),
-            AdminController::class    => fn() => new AdminController($this->repo, $view),
+            HomeController::class       => fn() => new HomeController($view),
+            AuthController::class       => fn() => new AuthController($this->repo, $view),
+            PasswordController::class   => fn() => new PasswordController($this->repo, $view),
+            AccountController::class    => fn() => new AccountController($this->repo, $view),
+            MemberController::class     => fn() => new MemberController($this->repo, $view),
+            AdminController::class      => fn() => new AdminController($this->repo, $view),
+            AdminGroupController::class => fn() => new AdminGroupController($this->repo, $this->groups, $view),
         ], $view);
     }
 
@@ -114,6 +120,12 @@ final class RoutingIntegrationTest extends TestCase
             'PUT /forgot-password'     => ['PUT', '/forgot-password', 'GET, POST'],
             'PATCH /reset-password'    => ['PATCH', '/reset-password', 'GET, POST'],
             'DELETE /account'          => ['DELETE', '/account', 'GET, POST'],
+            'POST /admin/groups'       => ['POST', '/admin/groups', 'GET'],
+            'DELETE /admin/groups'     => ['DELETE', '/admin/groups', 'GET'],
+            'GET /admin/groups/create' => ['GET', '/admin/groups/create', 'POST'],
+            'GET /admin/groups/delete' => ['GET', '/admin/groups/delete', 'POST'],
+            'GET /admin/groups/assign' => ['GET', '/admin/groups/assign', 'POST'],
+            'GET /admin/groups/status' => ['GET', '/admin/groups/status', 'POST'],
         ];
     }
 
@@ -171,6 +183,7 @@ final class RoutingIntegrationTest extends TestCase
             'members'         => ['/members'],
             'adminRole'       => ['/adminRole'],
             'admin-users-new' => ['/admin/users/new'],
+            'admin-groups'    => ['/admin/groups'],
         ];
     }
 
@@ -204,7 +217,18 @@ final class RoutingIntegrationTest extends TestCase
 
     public function testAllProtectedPostRoutesRedirectGuestsToLogin(): void
     {
-        foreach (['/account', '/account/password', '/account/delete', '/adminRole', '/admin/users/new', '/admin/users/resend'] as $path) {
+        foreach ([
+            '/account',
+            '/account/password',
+            '/account/delete',
+            '/adminRole',
+            '/admin/users/new',
+            '/admin/users/resend',
+            '/admin/groups/create',
+            '/admin/groups/delete',
+            '/admin/groups/assign',
+            '/admin/groups/status',
+        ] as $path) {
             $response = $this->makeRouter($path)->dispatch(new Request([], [], [
                 'REQUEST_METHOD' => 'POST',
                 'REQUEST_URI'    => $path,
@@ -245,5 +269,51 @@ final class RoutingIntegrationTest extends TestCase
         ] as $asset) {
             $this->assertFileExists($publicDir . $asset, "Ressource statique référencée manquante : {$asset}");
         }
+    }
+
+    public function testAdminGroupsIsExcludedFromSitemapAndSupportsEndToEndAdminDispatch(): void
+    {
+        $sitemap = $this->makeRouter('/sitemap')->dispatch(new Request([], [], [
+            'REQUEST_METHOD' => 'GET',
+            'REQUEST_URI'    => '/sitemap',
+        ]));
+        $this->assertSame(200, $sitemap->getStatusCode());
+        $this->assertStringNotContainsString('/admin/groups', $sitemap->getContent());
+
+        // Parcours E2E via Router
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@univ-amu.fr', 'adm', 'Pass1234', verified: true, role: 3);
+        $stuId = DatabaseTestHelper::insertUser($this->pdo, 'stu@etu.univ-amu.fr', 'stu', 'Pass1234', verified: true, role: 1);
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@univ-amu.fr', 'role' => 3];
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $rGet = $this->makeRouter('/admin/groups')->dispatch(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/admin/groups']));
+        $this->assertSame(200, $rGet->getStatusCode());
+        $this->assertStringContainsString('<a href="/admin/groups" class="nav-item active">Groupes</a>', $rGet->getContent());
+
+        $rTd = $this->makeRouter('/admin/groups/create')->dispatch(new Request([], ['csrf' => $csrf, 'name' => 'TD1', 'type' => 'TD'], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/groups/create']));
+        $this->assertSame(200, $rTd->getStatusCode());
+        $tdId = $this->groups->findByType('TD')[0]->id;
+
+        $rTp = $this->makeRouter('/admin/groups/create')->dispatch(new Request([], ['csrf' => $csrf, 'name' => 'TP1A', 'type' => 'TP', 'parent_id' => (string) $tdId], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/groups/create']));
+        $this->assertSame(200, $rTp->getStatusCode());
+        $tpId = $this->groups->findByType('TP')[0]->id;
+
+        $rAssign = $this->makeRouter('/admin/groups/assign')->dispatch(new Request([], ['csrf' => $csrf, 'user_id' => (string) $stuId, 'group_id' => (string) $tpId], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/groups/assign']));
+        $this->assertSame(200, $rAssign->getStatusCode());
+        $this->assertSame([$stuId => $tpId], $this->groups->findStudentGroupMap());
+
+        $rFin = $this->makeRouter('/admin/groups/status')->dispatch(new Request([], ['csrf' => $csrf, 'action' => 'finalize_all'], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/groups/status']));
+        $this->assertSame(200, $rFin->getStatusCode());
+        $this->assertSame('final', $this->groups->findById($tpId)?->status);
+
+        // Slash final normalisé par Request::getPath()
+        $rSlash = $this->makeRouter('/admin/groups')->dispatch(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/admin/groups/']));
+        $this->assertSame(200, $rSlash->getStatusCode());
+
+        // public/index.php partage la même instance $pdo entre UserRepository et GroupRepository
+        $indexContent = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        $this->assertStringContainsString('new UserRepository($pdo)', $indexContent);
+        $this->assertStringContainsString('new GroupRepository($pdo)', $indexContent);
     }
 }

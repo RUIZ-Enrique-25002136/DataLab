@@ -94,4 +94,35 @@ final class SqlSchemaTest extends TestCase
         $this->assertMatchesRegularExpression('/ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+activation_expires_at\s+DATETIME\s+DEFAULT\s+NULL/i', $sql);
         $this->assertMatchesRegularExpression('/CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+idx_user_activation_token\s+ON\s+users\s*\(\s*activation_token\s*\)/i', $sql);
     }
+
+    public function testSchemaDefinesStudentGroupsAndGroupMembersTablesWithCascades(): void
+    {
+        $this->assertMatchesRegularExpression('/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+student_groups\b/i', $this->schema);
+        $this->assertMatchesRegularExpression('/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+group_members\b/i', $this->schema);
+
+        $expectedPatterns = [
+            'sg.name'      => '/\bname\s+VARCHAR\(50\)\s+NOT\s+NULL\b/i',
+            'sg.type'      => '/\btype\s+ENUM\s*\(\s*\'TD\'\s*,\s*\'TP\'\s*\)\s+NOT\s+NULL\b/i',
+            'sg.parent_id' => '/\bparent_id\s+INT\s+UNSIGNED\s+DEFAULT\s+NULL\b/i',
+            'sg.status'    => '/\bstatus\s+ENUM\s*\(\s*\'provisional\'\s*,\s*\'final\'\s*\)\s+NOT\s+NULL\s+DEFAULT\s+\'provisional\'/i',
+            'fk_parent'    => '/CONSTRAINT\s+fk_group_parent\s+FOREIGN\s+KEY\s*\(\s*parent_id\s*\)\s+REFERENCES\s+student_groups\s*\(\s*id\s*\)\s+ON\s+DELETE\s+CASCADE/i',
+            'gm.group_id'  => '/\bgroup_id\s+INT\s+UNSIGNED\s+NOT\s+NULL\b/i',
+            'gm.user_id'   => '/\buser_id\s+INT\s+UNSIGNED\s+NOT\s+NULL\b/i',
+            'gm.assigned'  => '/\bassigned_at\s+DATETIME\s+DEFAULT\s+CURRENT_TIMESTAMP\b/i',
+            'gm.pk'        => '/PRIMARY\s+KEY\s*\(\s*group_id\s*,\s*user_id\s*\)/i',
+            'fk_gm_group'  => '/CONSTRAINT\s+fk_gm_group\s+FOREIGN\s+KEY\s*\(\s*group_id\s*\)\s+REFERENCES\s+student_groups\s*\(\s*id\s*\)\s+ON\s+DELETE\s+CASCADE/i',
+            'fk_gm_user'   => '/CONSTRAINT\s+fk_gm_user\s+FOREIGN\s+KEY\s*\(\s*user_id\s*\)\s+REFERENCES\s+users\s*\(\s*id\s*\)\s+ON\s+DELETE\s+CASCADE/i',
+        ];
+
+        foreach ($expectedPatterns as $label => $pattern) {
+            $this->assertMatchesRegularExpression($pattern, $this->schema, "Clause SQL attendue manquante : {$label}");
+        }
+
+        // Les 3 tables utilisent InnoDB et utf8mb4_unicode_ci
+        $this->assertSame(3, substr_count($this->schema, 'ENGINE=InnoDB'));
+        $this->assertSame(3, substr_count($this->schema, 'COLLATE=utf8mb4_unicode_ci'));
+
+        // Documente l'absence de contrainte UNIQUE sur student_groups.name
+        $this->assertDoesNotMatchRegularExpression('/UNIQUE\s+KEY\s+\w+\s*\(\s*name\b/i', $this->schema);
+    }
 }
