@@ -7,6 +7,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\View;
 use App\Models\GroupRepository;
+use App\Models\PromotionRepository;
 use App\Models\TeachingSessionRepository;
 use App\Models\User;
 use App\Models\UserRepository;
@@ -22,6 +23,7 @@ class ProfessorController
         private UserRepository $users,
         private GroupRepository $groups,
         private TeachingSessionRepository $sessions,
+        private PromotionRepository $promotions,
         private View $view,
     ) {}
 
@@ -242,6 +244,7 @@ class ProfessorController
         return $this->view->render('professor_sessions', [
             'sessions'       => $sessions,
             'groups'         => $allGroups,
+            'promotions'     => $this->promotions->findAll(),
             'assignedGroups' => $assignedGroups,
             'managedGroups'  => $managedGroups,
             'groupMembers'   => $groupMembers,

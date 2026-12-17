@@ -2,6 +2,7 @@
 /**
  * @var \App\Models\StudentGroup[]                  $groups
  * @var \App\Models\StudentGroup[]                  $tdGroups
+ * @var \App\Models\Promotion[]                     $promotions
  * @var array<int, int>                             $memberCounts
  * @var \App\Models\User[]                          $students
  * @var array<int, int>                             $studentGroupMap
@@ -12,6 +13,7 @@
  * @var string                                      $currentPath
  */
 
+use App\Models\StudentGroup;
 use App\View\Alert;
 use App\View\Button;
 use App\View\Card;
@@ -23,12 +25,21 @@ use App\View\Paragraph;
 use App\View\Select;
 use App\View\Tag;
 
-// Index rapide [td_id => td_name] pour afficher le TD parent d'un TP
+$promoNames = [];
+$promoOptions = [];
+foreach ($promotions as $promo) {
+    $promoNames[$promo->id] = $promo->name;
+    $promoOptions[$promo->id] = $promo->name;
+}
+$firstPromoId = $promoOptions !== [] ? (int) array_key_first($promoOptions) : 0;
+
+// Index rapide [td_id => td_name] et libellé détaillé pour le sélecteur de TD parent
 $tdNames = [];
 $tdOptions = [0 => '— Aucun (si TD) —'];
 foreach ($tdGroups as $td) {
     $tdNames[$td->id] = $td->name;
-    $tdOptions[$td->id] = $td->name;
+    $promoLabel = $promoNames[$td->promotionId] ?? '';
+    $tdOptions[$td->id] = "{$td->name} ({$promoLabel} · {$td->trackLabel()})";
 }
 
 $children = [
@@ -44,7 +55,21 @@ $children[] = new Alert($errors);
 // 1. Formulaire de création d'un groupe (TD / TP)
 // -------------------------------------------------------------------------
 $createForm = new Form('post', '/admin/groups/create', [
-    new Input('name', 'Nom du groupe (ex. TD1, TP1A)'),
+    new Input('name', 'Nom du groupe (ex. TD1, GA1, GA1-TP1)'),
+    new Tag('p', [
+        new Tag('label', ['Promotion (si TD)'], '', ['for' => 'promotion-id']),
+        new Tag('br'),
+        new Select('promotion_id', $promoOptions, $firstPromoId, 'Promotion'),
+    ]),
+    new Tag('p', [
+        new Tag('label', ['Option (à partir de la 2ème année, si TD)'], '', ['for' => 'group-track']),
+        new Tag('br'),
+        new Tag('select', [
+            new Tag('option', ['Tronc commun (1ère année)'], '', ['value' => '']),
+            new Tag('option', [StudentGroup::TRACKS[StudentGroup::TRACK_CRYPTO]], '', ['value' => StudentGroup::TRACK_CRYPTO]),
+            new Tag('option', [StudentGroup::TRACKS[StudentGroup::TRACK_DEV]], '', ['value' => StudentGroup::TRACK_DEV]),
+        ], '', ['name' => 'track', 'id' => 'group-track']),
+    ]),
     new Tag('p', [
         new Tag('label', ['Type de groupe'], '', ['for' => 'group-type']),
         new Tag('br'),
@@ -54,7 +79,7 @@ $createForm = new Form('post', '/admin/groups/create', [
         ], '', ['name' => 'type', 'id' => 'group-type']),
     ]),
     new Tag('p', [
-        new Tag('label', ['TD parent (obligatoire pour un TP)'], '', ['for' => 'parent-id']),
+        new Tag('label', ['TD parent (obligatoire pour un TP — hérite de sa promo et option)'], '', ['for' => 'parent-id']),
         new Tag('br'),
         new Select('parent_id', $tdOptions, 0, 'TD parent'),
     ]),
@@ -88,8 +113,12 @@ if ($groups === []) {
         $nextLabel = $group->status === 'final' ? 'Repasser provisoire' : 'Passer définitif';
         $parentLabel = $group->parent_id !== null ? ($tdNames[$group->parent_id] ?? '—') : '—';
 
+        $promoLabel = $promoNames[$group->promotionId] ?? '—';
+
         $groupRows[] = new Tag('tr', [
             new Tag('td', [$group->name], 'member-login'),
+            new Tag('td', [$promoLabel]),
+            new Tag('td', [$group->trackLabel()]),
             new Tag('td', [$group->type]),
             new Tag('td', [$parentLabel]),
             new Tag('td', [$statusLabel]),
@@ -110,6 +139,8 @@ if ($groups === []) {
         new Tag('thead', [
             new Tag('tr', [
                 new Tag('th', ['Nom'], '', ['scope' => 'col']),
+                new Tag('th', ['Promo'], '', ['scope' => 'col']),
+                new Tag('th', ['Option'], '', ['scope' => 'col']),
                 new Tag('th', ['Type'], '', ['scope' => 'col']),
                 new Tag('th', ['TD parent'], '', ['scope' => 'col']),
                 new Tag('th', ['Statut'], '', ['scope' => 'col']),
@@ -135,10 +166,13 @@ if ($students === []) {
 } else {
     $groupOptions = [0 => 'Aucun groupe'];
     foreach ($groups as $group) {
+        $promoLabel = $promoNames[$group->promotionId] ?? '';
+        $parts = array_filter([$promoLabel, $group->track !== null ? $group->trackLabel() : null]);
         $suffix = ($group->type === 'TP' && $group->parent_id !== null && isset($tdNames[$group->parent_id]))
             ? "TP - {$tdNames[$group->parent_id]}"
             : $group->type;
-        $groupOptions[$group->id] = "{$group->name} ({$suffix})";
+        $meta = $parts !== [] ? implode(' · ', $parts) . " · {$suffix}" : $suffix;
+        $groupOptions[$group->id] = "{$group->name} ({$meta})";
     }
 
     $studentRows = [];

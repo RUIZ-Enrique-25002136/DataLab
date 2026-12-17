@@ -17,13 +17,29 @@ CREATE TABLE IF NOT EXISTS users (
     INDEX idx_user_activation_token (activation_token)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS student_groups (
+CREATE TABLE IF NOT EXISTS promotions (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(50) NOT NULL,
+    year TINYINT UNSIGNED NOT NULL,
+    UNIQUE KEY uk_promotion_year (year)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO promotions (name, year) VALUES
+    ('1ère année', 1),
+    ('2ème année', 2),
+    ('3ème année', 3);
+
+CREATE TABLE IF NOT EXISTS student_groups (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    promotion_id INT UNSIGNED NOT NULL,
+    name VARCHAR(50) NOT NULL,
     type ENUM('TD', 'TP') NOT NULL,
+    track ENUM('A', 'B') DEFAULT NULL,
     parent_id INT UNSIGNED DEFAULT NULL,
     status ENUM('provisional', 'final') NOT NULL DEFAULT 'provisional',
-    CONSTRAINT fk_group_parent FOREIGN KEY (parent_id) REFERENCES student_groups(id) ON DELETE CASCADE
+    UNIQUE KEY uk_group_promo_name (promotion_id, name),
+    CONSTRAINT fk_group_promotion FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE CASCADE,
+    CONSTRAINT fk_group_parent    FOREIGN KEY (parent_id)    REFERENCES student_groups(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS group_members (

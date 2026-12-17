@@ -2,6 +2,7 @@
 /**
  * @var \App\Models\TeachingSession[]               $sessions
  * @var \App\Models\StudentGroup[]                  $groups
+ * @var \App\Models\Promotion[]                     $promotions
  * @var array<int, int[]>                           $assignedGroups
  * @var \App\Models\StudentGroup[]                  $managedGroups
  * @var array<int, \App\Models\User[]>              $groupMembers
@@ -23,6 +24,22 @@ use App\View\Layout;
 use App\View\Paragraph;
 use App\View\Select;
 use App\View\Tag;
+
+$promoNames = [];
+foreach ($promotions as $promo) {
+    $promoNames[$promo->id] = $promo->name;
+}
+
+$formatGroupLabel = function (\App\Models\StudentGroup $group) use ($promoNames): string {
+    $parts = [$promoNames[$group->promotionId] ?? ''];
+    if ($group->track !== null) {
+        $parts[] = $group->trackLabel();
+    }
+    $parts[] = $group->type;
+    $parts = array_filter($parts, fn(string $p) => $p !== '');
+
+    return "{$group->name} (" . implode(' · ', $parts) . ')';
+};
 
 $children = [
     new Head('Mes séances TD / TP'),
@@ -84,7 +101,7 @@ if ($sessions === []) {
 
                 $checkboxes[] = new Tag('label', [
                     new Tag('input', [], '', $attrs),
-                    " {$group->name} ({$group->type})",
+                    ' ' . $formatGroupLabel($group),
                 ], '', ['style' => 'display: inline-block; margin-right: 0.75rem;']);
             }
 
@@ -134,7 +151,7 @@ if ($managedGroups === []) {
     foreach ($managedGroups as $group) {
         $members = $groupMembers[$group->id] ?? [];
         $count = count($members);
-        $membersSection[] = new Head("{$group->name} ({$group->type}) — {$count} élève" . ($count > 1 ? 's' : ''), 3);
+        $membersSection[] = new Head($formatGroupLabel($group) . " — {$count} élève" . ($count > 1 ? 's' : ''), 3);
 
         $memberIds = array_map(fn($m) => $m->id, $members);
         $availableStudents = [];
