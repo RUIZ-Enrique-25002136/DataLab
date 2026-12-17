@@ -2,10 +2,12 @@
 
 namespace App\View;
 
+use App\Models\User;
+
 final class Layout extends Component
 {
     /**
-     * @param array{id?: int, email: string}|null $user
+     * @param array{id?: int, email: string, role?: int}|null $user
      * @param array<Component|string> $children
      */
     public function __construct(
@@ -64,10 +66,17 @@ final class Layout extends Component
             $links = $this->link('/', 'Accueil', 'nav-item', $current)
                 . $this->link('/login', 'Connexion', 'nav-item', $current);
         } else {
+            $role = (int) ($this->user['role'] ?? User::ROLE_STUDENT);
             $links = $this->link('/', 'Accueil', 'nav-item', $current)
                 . '<span class="user-badge">' . $this->e($this->user['email']) . '</span>'
-                . $this->link('/members', 'Membres', 'nav-item', $current)
-                . $this->link('/account', 'Mon compte', 'nav-item', $current)
+                . $this->link('/members', 'Membres', 'nav-item', $current);
+
+            if ($role === User::ROLE_ADMIN) {
+                $links .= $this->link('/admin/groups', 'Groupes', 'nav-item', $current)
+                    . $this->link('/adminRole', 'Rôles', 'nav-item', $current);
+            }
+
+            $links .= $this->link('/account', 'Mon compte', 'nav-item', $current)
                 . '<a href="/logout" class="nav-item nav-logout">Déconnexion</a>';
         }
 

@@ -61,6 +61,7 @@ class AuthController
                     $_SESSION['user'] = [
                         'id'    => $user->id,
                         'email' => $user->email,
+                        'role'  => $user->role,
                     ];
                 }
             } else {
