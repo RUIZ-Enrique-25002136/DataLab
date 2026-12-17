@@ -326,15 +326,16 @@ final class PasswordControllerTest extends TestCase
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/reset-password']));
     }
 
-    public function testResetDoesNotGuardAgainstEmptyTokenStringUnlikeVerify(): void
+    public function testResetGuardsAgainstEmptyTokenStringAndSkipsTokenExistsQuery(): void
     {
-        // Documente l'absence de garde `$token !== ''` dans PasswordController::reset()
+        // Corrigé par PR #126 : PasswordController::reset() écarte désormais $token === ''
         $id = DatabaseTestHelper::insertUser($this->pdo, 'empty@example.com', 'empty_u', 'OldPass123', verifyToken: '');
 
         $getHtml = $this->makeController(null, '/reset-password')->reset(
             new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/reset-password'])
         )->getContent();
-        $this->assertStringContainsString('action="/reset-password"', $getHtml);
+        $this->assertStringContainsString('<p>Lien invalide</p>', $getHtml);
+        $this->assertStringNotContainsString('action="/reset-password"', $getHtml);
 
         $csrf = Csrf::token();
         $_POST['csrf'] = $csrf;
@@ -344,8 +345,17 @@ final class PasswordControllerTest extends TestCase
             'password'     => 'NewPass123',
             'confirmation' => 'NewPass123',
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/reset-password']))->getContent();
-        $this->assertStringContainsString('Mot de passe réinitialisé', $postHtml);
-        $this->assertTrue($this->repo->findById($id)?->verifyPassword('NewPass123'));
+        $this->assertStringContainsString('Lien invalide', $postHtml);
+        $this->assertStringNotContainsString('Mot de passe réinitialisé', $postHtml);
+        $this->assertTrue($this->repo->findById($id)?->verifyPassword('OldPass123'));
+
+        // Avec un jeton vide, tokenExists() n'est pas appelé même sur PDO cassé
+        $brokenRepo = new UserRepository(DatabaseTestHelper::createBrokenPdo());
+        $brokenResp = $this->makeController($brokenRepo, '/reset-password')->reset(
+            new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/reset-password'])
+        );
+        $this->assertSame(200, $brokenResp->getStatusCode());
+        $this->assertStringContainsString('<p>Lien invalide</p>', $brokenResp->getContent());
     }
 
     public function testForgotShortCircuitsOnCsrfBeforeEmailValidationAndIgnoresMailFailure(): void
@@ -358,7 +368,7 @@ final class PasswordControllerTest extends TestCase
         $this->assertStringContainsString('Session expirée, veuillez réessayer.', $rCsrf->getContent());
         $this->assertStringNotContainsString('n&#039;est pas valide', $rCsrf->getContent());
 
-        DatabaseTestHelper::insertUser($this->pdo, 'alice@example.com', 'alice', 'OldPass123', verified: false, verifyToken: 'initial_tok');
+        DatabaseTestHelper::insertUser($this->pdo, 'alice@example.com', 'alice', 'OldPass123', verified: true, verifyToken: 'initial_tok');
         MailSpy::$returnValue = false;
         $csrf = Csrf::token();
         $_POST['csrf'] = $csrf;
@@ -369,7 +379,38 @@ final class PasswordControllerTest extends TestCase
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/forgot-password']));
         $this->assertStringContainsString('Si cet email existe', $rMailFail->getContent());
         $this->assertCount(1, MailSpy::$sent);
-        // Le jeton de vérification initial d'un compte non vérifié est écrasé
+        // Le jeton d'un compte vérifié est bien écrasé même lorsque mail() renvoie false
         $this->assertFalse($this->repo->tokenExists('initial_tok'));
+    }
+
+    public function testForgotDoesNotSendMailOrOverwriteTokenForUnverifiedOrInvitedAccount(): void
+    {
+        // Corrigé par PR #126 : UserRepository::setToken() exige désormais verified = TRUE
+        DatabaseTestHelper::insertUser($this->pdo, 'unv@example.com', 'unv', 'OldPass123', verified: false, verifyToken: 'keep_verify');
+        $invHash = hash('sha256', 'keep_inv_raw');
+        DatabaseTestHelper::insertUser(
+            $this->pdo,
+            'inv@etu.univ-amu.fr',
+            null,
+            null,
+            verified: false,
+            activationToken: $invHash,
+            activationExpiresAt: '2099-01-01 00:00:00'
+        );
+
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        foreach (['unv@example.com', 'inv@etu.univ-amu.fr'] as $email) {
+            $resp = $this->makeController()->forgot(new Request([], [
+                'csrf'  => $csrf,
+                'email' => $email,
+            ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/forgot-password']));
+            $this->assertStringContainsString('Si cet email existe', $resp->getContent());
+        }
+
+        $this->assertSame([], MailSpy::$sent);
+        $this->assertTrue($this->repo->tokenExists('keep_verify'));
+        $this->assertNotNull($this->repo->findByActivationToken($invHash));
     }
 }

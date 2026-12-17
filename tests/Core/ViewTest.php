@@ -84,7 +84,8 @@ final class ViewTest extends TestCase
         $guestHtml = $guestView->render('404', ['title' => 'Guest', 'path' => '/x'])->getContent();
 
         $this->assertStringContainsString('href="/login" class="nav-item active"', $guestHtml);
-        $this->assertStringContainsString('href="/register"', $guestHtml);
+        // Depuis PR #126, l'inscription publique est désactivée : plus de lien /register dans la barre de navigation
+        $this->assertStringNotContainsString('href="/register"', $guestHtml);
         $this->assertStringNotContainsString('href="/logout"', $guestHtml);
         $this->assertStringNotContainsString('href="/members"', $guestHtml);
         $this->assertStringNotContainsString('href="/account"', $guestHtml);

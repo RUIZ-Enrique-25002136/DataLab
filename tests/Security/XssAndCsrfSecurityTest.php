@@ -51,27 +51,65 @@ final class XssAndCsrfSecurityTest extends TestCase
         $this->assertStringContainsString('name="email" value=""', $html);
     }
 
-    public function testRegisterEscapesXssInPrefilledEmailAndLogin(): void
+    public function testActivateAndAdminInviteEscapeXssInPrefilledAndStoredFields(): void
     {
-        $emailPayload = '"><img src=x onerror=alert(1)>';
-        $loginPayload = '<script>alert("reg")</script>';
+        // Admin createUser : échappement de l'email saisi, des domaines autorisés et des invitations stockées
+        DatabaseTestHelper::loadEnv("ALLOWED_EMAIL_DOMAINS=\"univ-amu.fr,<script>d</script>\"\n");
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@univ-amu.fr', 'admin_x', 'Pass1234', verified: true, role: 3);
+        DatabaseTestHelper::insertUser(
+            $this->pdo,
+            '"><img src=x onerror=alert(9)>@univ-amu.fr',
+            null,
+            null,
+            verified: false,
+            activationToken: hash('sha256', 'xss_inv'),
+            activationExpiresAt: '2099-01-01 00:00:00',
+        );
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@univ-amu.fr'];
         $csrf = Csrf::token();
         $_POST['csrf'] = $csrf;
 
-        $controller = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/register']));
-        $html = $controller->register(new Request([], [
+        $emailPayload = '"><img src=x onerror=alert(1)>';
+        $adminCtrl = new AdminController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/admin/users/new']));
+        $adminHtml = $adminCtrl->createUser(new Request([], [
+            'csrf'  => $csrf,
+            'email' => $emailPayload,
+            'role'  => '1',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/users/new']))->getContent();
+
+        $this->assertStringNotContainsString($emailPayload, $adminHtml);
+        $this->assertStringNotContainsString('<script>d</script>', $adminHtml);
+        $this->assertStringNotContainsString('onerror=alert(9)>', $adminHtml);
+        $this->assertStringContainsString('&quot;&gt;&lt;img src=x onerror=alert(1)&gt;', $adminHtml);
+        $this->assertStringContainsString('&lt;script&gt;d&lt;/script&gt;', $adminHtml);
+
+        // Activate : échappement du token caché, de l'email stocké et du login pré-rempli
+        $xssToken = '"><script>alert("act")</script>';
+        $xssEmail = '<b>xss</b>@etu.univ-amu.fr';
+        DatabaseTestHelper::insertUser(
+            $this->pdo,
+            $xssEmail,
+            null,
+            null,
+            verified: false,
+            activationToken: hash('sha256', $xssToken),
+            activationExpiresAt: '2099-01-01 00:00:00',
+        );
+        $loginPayload = '<script>alert("reg")</script>';
+        $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/activate']));
+        $actHtml = $authCtrl->activate(new Request([], [
             'csrf'         => $csrf,
-            'email'        => $emailPayload,
+            'token'        => $xssToken,
             'login'        => $loginPayload,
             'password'     => '1234',
             'confirmation' => '1234',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']))->getContent();
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']))->getContent();
 
-        $this->assertStringNotContainsString($emailPayload, $html);
-        $this->assertStringNotContainsString($loginPayload, $html);
-        // Régression PR #80 : register.php ne réinjecte plus les valeurs saisies dans les inputs
-        $this->assertStringContainsString('name="email" value=""', $html);
-        $this->assertStringContainsString('name="login" value=""', $html);
+        $this->assertStringNotContainsString($xssToken, $actHtml);
+        $this->assertStringNotContainsString($xssEmail, $actHtml);
+        $this->assertStringNotContainsString($loginPayload, $actHtml);
+        $this->assertStringContainsString('&lt;script&gt;alert(&quot;reg&quot;)&lt;/script&gt;', $actHtml);
+        $this->assertStringContainsString('&lt;b&gt;xss&lt;/b&gt;@etu.univ-amu.fr', $actHtml);
     }
 
     public function testResetPasswordEscapesXssInHiddenTokenField(): void
@@ -168,36 +206,78 @@ final class XssAndCsrfSecurityTest extends TestCase
             return (new Router($routes, $factories, $view))->dispatch($request);
         };
 
-        // 1. Register
+        // 0. /register redirige vers /login (inscription publique désactivée)
+        $rRegRedirect = $dispatch(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/register']));
+        $this->assertSame(302, $rRegRedirect->getStatusCode());
+        $this->assertSame('/login', $rRegRedirect->getHeaders()['Location'] ?? null);
+
+        // 1. Un administrateur invite l'utilisateur via POST /admin/users/new
+        DatabaseTestHelper::loadEnv("SITE_URL=https://datalab.test/\nALLOWED_EMAIL_DOMAINS=univ-amu.fr,etu.univ-amu.fr\n");
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@univ-amu.fr', 'admin_e2e', 'AdminPass1', verified: true, role: 3);
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@univ-amu.fr'];
         $csrf = Csrf::token();
         $_POST['csrf'] = $csrf;
-        $rReg = $dispatch(new Request([], [
+
+        $rInvite = $dispatch(new Request([], [
+            'csrf'  => $csrf,
+            'email' => 'journey@etu.univ-amu.fr',
+            'role'  => '2',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/users/new']));
+        $this->assertSame(200, $rInvite->getStatusCode());
+        $this->assertStringContainsString('Invitation envoyée à journey@etu.univ-amu.fr.', $rInvite->getContent());
+
+        $firstMail = MailSpy::last();
+        $this->assertNotNull($firstMail);
+        $this->assertSame(1, preg_match('#https://datalab\.test/activate\?token=([0-9a-f]{64})#', $firstMail['message'], $m1));
+        $firstToken = $m1[1];
+
+        // 1b. Renvoi d'invitation : l'ancien jeton est invalidé
+        $invited = $this->repo->findByEmail('journey@etu.univ-amu.fr');
+        $this->assertNotNull($invited);
+        $rResend = $dispatch(new Request([], [
+            'csrf'    => $csrf,
+            'user_id' => (string) $invited->id,
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/users/resend']));
+        $this->assertStringContainsString('Nouveau lien d&#039;activation envoyé', $rResend->getContent());
+
+        $secondMail = MailSpy::last();
+        $this->assertNotNull($secondMail);
+        $this->assertSame(1, preg_match('#token=([0-9a-f]{64})#', $secondMail['message'], $m2));
+        $activeToken = $m2[1];
+        $this->assertNotSame($firstToken, $activeToken);
+
+        // Déconnexion de l'admin avant l'activation
+        $_SESSION = [];
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        // 2. Ancien jeton rejeté, nouveau jeton accepté sur GET puis POST /activate
+        $rOld = $dispatch(new Request(['token' => $firstToken], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/activate?token=' . $firstToken]));
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $rOld->getContent());
+
+        $rGetAct = $dispatch(new Request(['token' => $activeToken], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/activate?token=' . $activeToken]));
+        $this->assertSame(200, $rGetAct->getStatusCode());
+        $this->assertStringContainsString('journey@etu.univ-amu.fr', $rGetAct->getContent());
+
+        $rAct = $dispatch(new Request([], [
             'csrf'         => $csrf,
-            'email'        => 'journey@example.com',
+            'token'        => $activeToken,
             'login'        => 'journey_user',
             'password'     => 'InitialPass1',
             'confirmation' => 'InitialPass1',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-        $this->assertSame(200, $rReg->getStatusCode());
-        $this->assertStringContainsString('Inscription réussie.', $rReg->getContent());
-
-        // 2. Extract verification token from captured email and verify
-        $regMail = MailSpy::last();
-        $this->assertNotNull($regMail);
-        $this->assertSame(1, preg_match('#token=([0-9a-f]{64})#', $regMail['message'], $m));
-        $verifyToken = $m[1];
-
-        $rVerify = $dispatch(new Request(['token' => $verifyToken], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/verify?token=' . $verifyToken]));
-        $this->assertStringContainsString('Email vérifié', $rVerify->getContent());
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertSame(200, $rAct->getStatusCode());
+        $this->assertStringContainsString('Votre compte est activé.', $rAct->getContent());
+        $this->assertSame(2, $this->repo->findByEmail('journey@etu.univ-amu.fr')?->role);
 
         // 3. Login
         $rLogin = $dispatch(new Request([], [
             'csrf'     => $csrf,
-            'email'    => 'journey@example.com',
+            'email'    => 'journey@etu.univ-amu.fr',
             'password' => 'InitialPass1',
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
         $this->assertStringContainsString('Connexion réussie.', $rLogin->getContent());
-        $this->assertSame('journey@example.com', $_SESSION['user']['email'] ?? null);
+        $this->assertSame('journey@etu.univ-amu.fr', $_SESSION['user']['email'] ?? null);
 
         // 4. Access /members and /account
         $rMembers = $dispatch(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/members']));
@@ -230,14 +310,14 @@ final class XssAndCsrfSecurityTest extends TestCase
         $_POST['csrf'] = $csrf2;
         $rForgot = $dispatch(new Request([], [
             'csrf'  => $csrf2,
-            'email' => 'journey@example.com',
+            'email' => 'journey@etu.univ-amu.fr',
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/forgot-password']));
         $this->assertStringContainsString('Si cet email existe', $rForgot->getContent());
 
         $resetMail = MailSpy::last();
         $this->assertNotNull($resetMail);
-        $this->assertSame(1, preg_match('#token=([0-9a-f]{64})#', $resetMail['message'], $m2));
-        $resetToken = $m2[1];
+        $this->assertSame(1, preg_match('#token=([0-9a-f]{64})#', $resetMail['message'], $m3));
+        $resetToken = $m3[1];
 
         // 9. Reset password via POST /reset-password
         $rReset = $dispatch(new Request([], [
@@ -251,7 +331,7 @@ final class XssAndCsrfSecurityTest extends TestCase
         // 10. Login with recovered password & delete account
         $rLogin2 = $dispatch(new Request([], [
             'csrf'     => $csrf2,
-            'email'    => 'journey@example.com',
+            'email'    => 'journey@etu.univ-amu.fr',
             'password' => 'RecoveredPass3',
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
         $this->assertStringContainsString('Connexion réussie.', $rLogin2->getContent());
@@ -262,6 +342,6 @@ final class XssAndCsrfSecurityTest extends TestCase
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account/delete']));
         $this->assertSame(302, $rDelete->getStatusCode());
         $this->assertSame('/', $rDelete->getHeaders()['Location'] ?? null);
-        $this->assertNull($this->repo->findByEmail('journey@example.com'));
+        $this->assertNull($this->repo->findByEmail('journey@etu.univ-amu.fr'));
     }
 }

@@ -30,6 +30,7 @@ final class HomeControllerExhaustiveTest extends TestCase
         $this->assertStringContainsString('<title>Accueil - SAE S3</title>', $html);
         $this->assertStringContainsString('Vous n&#039;êtes pas connecté.', $html);
         $this->assertStringContainsString('href="/login"', $html);
+        // Anomalie PR #126 : home.php affiche encore un bouton « Créer un compte » pointant vers /register (qui redirige vers /login)
         $this->assertStringContainsString('href="/register"', $html);
         $this->assertStringNotContainsString('action="/logout"', $html);
     }
@@ -76,7 +77,6 @@ final class HomeControllerExhaustiveTest extends TestCase
             '/',
             '/legal-notice',
             '/login',
-            '/register',
             '/forgot-password',
             '/account',
             '/members',
@@ -87,7 +87,11 @@ final class HomeControllerExhaustiveTest extends TestCase
         }
 
         $excludedLinks = [
+            '/register',
             '/adminRole',
+            '/admin/users/new',
+            '/admin/users/resend',
+            '/activate',
             '/logout',
             '/verify',
             '/reset-password',

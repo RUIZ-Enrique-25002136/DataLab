@@ -282,11 +282,12 @@ final class ComponentsTest extends TestCase
 
     public function testLayoutGuestAndAuthenticatedNavigationAndEscaping(): void
     {
-        $guest = (new Layout('Titre <x>', null, [new Paragraph(['Corps']), ' & brut'], '/register'))->render();
+        $guest = (new Layout('Titre <x>', null, [new Paragraph(['Corps']), ' & brut'], '/login'))->render();
         $this->assertStringContainsString('<title>Titre &lt;x&gt; - SAE S3</title>', $guest);
         $this->assertStringContainsString('<a href="/" class="brand">SAE S3</a>', $guest);
-        $this->assertStringContainsString('<a href="/register" class="btn-register active">Inscription</a>', $guest);
-        $this->assertStringContainsString('<a href="/login" class="nav-item">Connexion</a>', $guest);
+        // Depuis PR #126, le lien /register a été retiré de la navigation invité
+        $this->assertStringNotContainsString('/register', $guest);
+        $this->assertStringContainsString('<a href="/login" class="nav-item active">Connexion</a>', $guest);
         $this->assertStringContainsString('<p>Corps</p> &amp; brut', $guest);
         $this->assertStringNotContainsString('user-badge', $guest);
         $this->assertStringContainsString('<a href="/legal-notice">Notice légale</a>', $guest);

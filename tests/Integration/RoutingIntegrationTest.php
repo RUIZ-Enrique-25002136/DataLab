@@ -103,9 +103,12 @@ final class RoutingIntegrationTest extends TestCase
             'POST /sitemap'          => ['POST', '/sitemap', 'GET'],
             'GET /account/password'  => ['GET', '/account/password', 'POST'],
             'GET /account/delete'    => ['GET', '/account/delete', 'POST'],
-            'DELETE /login'          => ['DELETE', '/login', 'GET, POST'],
-            'PUT /register'          => ['PUT', '/register', 'GET, POST'],
-            'PATCH /adminRole'       => ['PATCH', '/adminRole', 'GET, POST'],
+            'DELETE /login'            => ['DELETE', '/login', 'GET, POST'],
+            'PUT /register'            => ['PUT', '/register', 'GET, POST'],
+            'PATCH /adminRole'         => ['PATCH', '/adminRole', 'GET, POST'],
+            'DELETE /admin/users/new'  => ['DELETE', '/admin/users/new', 'POST, GET'],
+            'GET /admin/users/resend'  => ['GET', '/admin/users/resend', 'POST'],
+            'PUT /activate'            => ['PUT', '/activate', 'GET, POST'],
         ];
     }
 
@@ -133,8 +136,8 @@ final class RoutingIntegrationTest extends TestCase
             'home'            => ['/'],
             'legal-notice'    => ['/legal-notice'],
             'login'           => ['/login'],
-            'register'        => ['/register'],
             'verify'          => ['/verify'],
+            'activate'        => ['/activate'],
             'forgot-password' => ['/forgot-password'],
             'reset-password'  => ['/reset-password'],
             'sitemap'         => ['/sitemap'],
@@ -159,9 +162,10 @@ final class RoutingIntegrationTest extends TestCase
     public static function protectedGetRoutesProvider(): array
     {
         return [
-            'account'   => ['/account'],
-            'members'   => ['/members'],
-            'adminRole' => ['/adminRole'],
+            'account'         => ['/account'],
+            'members'         => ['/members'],
+            'adminRole'       => ['/adminRole'],
+            'admin-users-new' => ['/admin/users/new'],
         ];
     }
 
@@ -195,13 +199,26 @@ final class RoutingIntegrationTest extends TestCase
 
     public function testAllProtectedPostRoutesRedirectGuestsToLogin(): void
     {
-        foreach (['/account', '/account/password', '/account/delete', '/adminRole'] as $path) {
+        foreach (['/account', '/account/password', '/account/delete', '/adminRole', '/admin/users/new', '/admin/users/resend'] as $path) {
             $response = $this->makeRouter($path)->dispatch(new Request([], [], [
                 'REQUEST_METHOD' => 'POST',
                 'REQUEST_URI'    => $path,
             ]));
 
             $this->assertSame(302, $response->getStatusCode(), "POST {$path} doit rediriger un visiteur");
+            $this->assertSame('/login', $response->getHeaders()['Location'] ?? null);
+        }
+    }
+
+    public function testRegisterGetAndPostRedirectToLogin(): void
+    {
+        foreach (['GET', 'POST'] as $method) {
+            $response = $this->makeRouter('/register')->dispatch(new Request([], [], [
+                'REQUEST_METHOD' => $method,
+                'REQUEST_URI'    => '/register',
+            ]));
+
+            $this->assertSame(302, $response->getStatusCode(), "{$method} /register doit rediriger vers /login");
             $this->assertSame('/login', $response->getHeaders()['Location'] ?? null);
         }
     }

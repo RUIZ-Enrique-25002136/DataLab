@@ -110,8 +110,10 @@ final class AccountControllerTest extends TestCase
 
         if ($shouldShowAdminLink) {
             $this->assertStringContainsString('href="/adminRole"', $html);
+            $this->assertStringContainsString('href="/admin/users/new"', $html);
         } else {
             $this->assertStringNotContainsString('href="/adminRole"', $html);
+            $this->assertStringNotContainsString('href="/admin/users/new"', $html);
         }
 
         // All 3 forms must include CSRF hidden inputs
@@ -127,6 +129,38 @@ final class AccountControllerTest extends TestCase
 
         $this->assertStringContainsString('<span class="account-info-value">aucun</span>', $html);
         $this->assertStringNotContainsString('Inscrit le', $html);
+    }
+
+    public function testInvitedAccountWithNullPasswordCannotChangePasswordOrDeleteAccount(): void
+    {
+        $id = DatabaseTestHelper::insertUser(
+            $this->pdo,
+            'invited@etu.univ-amu.fr',
+            null,
+            null,
+            verified: false,
+            role: 1,
+            activationToken: hash('sha256', 'tok'),
+            activationExpiresAt: '2099-01-01 00:00:00',
+        );
+        $this->loginAs($id, 'invited@etu.univ-amu.fr');
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $rPwd = $this->makeController()->updatePassword(new Request([], [
+            'csrf'                  => $csrf,
+            'current_password'      => '',
+            'new_password'          => 'NewPass123',
+            'password_confirmation' => 'NewPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account/password']));
+        $this->assertStringContainsString('Le mot de passe actuel est incorrect.', $rPwd->getContent());
+
+        $rDel = $this->makeController()->delete(new Request([], [
+            'csrf'     => $csrf,
+            'password' => '',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account/delete']));
+        $this->assertSame(200, $rDel->getStatusCode());
+        $this->assertNotNull($this->repo->findById($id));
     }
 
     public function testUpdateLoginRejectsInvalidCsrfFormatAndDuplicateLogin(): void

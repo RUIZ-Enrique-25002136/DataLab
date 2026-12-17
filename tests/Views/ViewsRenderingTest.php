@@ -28,7 +28,6 @@ final class ViewsRenderingTest extends TestCase
         return [
             'home as guest'     => ['/', false],
             'login as guest'    => ['/login', false],
-            'register as guest' => ['/register', false],
             'home as auth'      => ['/', true],
             'members as auth'   => ['/members', true],
             'account as auth'   => ['/account', true],
@@ -280,5 +279,118 @@ final class ViewsRenderingTest extends TestCase
         // Documente la perte d'espaces/retours à la ligne lors de la migration vers Paragraph/Card
         $this->assertStringContainsString('Technologie(<strong>BUT</strong>)', $html);
         $this->assertStringContainsString('492 893 490Siège social', $html);
+    }
+
+    public function testActivateViewRendersSuccessValidFormAndInvalidStates(): void
+    {
+        $view = DatabaseTestHelper::createView(['currentPath' => '/activate']);
+
+        // État succès
+        $okHtml = $view->render('activate', [
+            'errors'       => ['Ignorée en cas de succès'],
+            'success'      => true,
+            'isTokenValid' => false,
+            'email'        => '',
+            'token'        => '',
+            'login'        => '',
+            'title'        => 'Activation du compte',
+        ])->getContent();
+        $this->assertStringContainsString('Votre compte est activé.', $okHtml);
+        $this->assertStringContainsString('href="/login"', $okHtml);
+        $this->assertStringNotContainsString('action="/activate"', $okHtml);
+        $this->assertStringNotContainsString('Ignorée en cas de succès', $okHtml);
+
+        // État formulaire valide avec erreurs et échappement XSS
+        $formHtml = $view->render('activate', [
+            'errors'       => ['Erreur <b>test</b>'],
+            'success'      => false,
+            'isTokenValid' => true,
+            'email'        => '<b>u@etu.univ-amu.fr</b>',
+            'token'        => '"><script>x</script>',
+            'login'        => '"><img src=x>',
+            'title'        => 'Activation du compte',
+        ])->getContent();
+        $this->assertStringContainsString('action="/activate"', $formHtml);
+        $this->assertStringContainsString('name="csrf" value="' . Csrf::token() . '"', $formHtml);
+        $this->assertStringContainsString('<strong>&lt;b&gt;u@etu.univ-amu.fr&lt;/b&gt;</strong>', $formHtml);
+        $this->assertStringContainsString('Erreur &lt;b&gt;test&lt;/b&gt;', $formHtml);
+        $this->assertStringContainsString('pattern="[A-Za-z0-9_\-]{3,30}"', $formHtml);
+        $this->assertStringNotContainsString('<script>x</script>', $formHtml);
+        $this->assertStringNotContainsString('"><img src=x>', $formHtml);
+        // Documente le comportement Input::render() sur type="hidden" : label vide + required
+        $this->assertStringContainsString('<label for="token"></label><br>', $formHtml);
+        $this->assertStringContainsString('type="hidden" id="token" name="token"', $formHtml);
+
+        // État jeton invalide : $errors est ignoré au profit du message générique
+        $invalidHtml = $view->render('activate', [
+            'errors'       => ['Session expirée, veuillez réessayer.'],
+            'success'      => false,
+            'isTokenValid' => false,
+            'email'        => '',
+            'token'        => '',
+            'login'        => '',
+            'title'        => 'Activation du compte',
+        ])->getContent();
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $invalidHtml);
+        $this->assertStringContainsString('href="/login"', $invalidHtml);
+        $this->assertStringNotContainsString('Session expirée', $invalidHtml);
+        $this->assertStringNotContainsString('action="/activate"', $invalidHtml);
+    }
+
+    public function testAdminCreateUserViewRendersEmptyPopulatedAndEscapesXss(): void
+    {
+        $view = DatabaseTestHelper::createView([
+            'user'        => ['id' => 1, 'email' => 'admin@univ-amu.fr'],
+            'currentPath' => '/admin/users/new',
+        ]);
+
+        // Liste vide + bannières succès/erreur simultanées
+        $emptyHtml = $view->render('admin_create_user', [
+            'errors'             => ['Err <i>1</i>'],
+            'success'            => 'OK <b>1</b>',
+            'email'              => '"><script>e</script>',
+            'selectedRole'       => 2,
+            'allowedDomains'     => ['univ-amu.fr', '<b>bad.fr</b>'],
+            'pendingInvitations' => [],
+            'title'              => 'Créer un compte',
+        ])->getContent();
+        $this->assertStringContainsString('href="/account"', $emptyHtml);
+        $this->assertStringContainsString('OK &lt;b&gt;1&lt;/b&gt;', $emptyHtml);
+        $this->assertStringContainsString('Err &lt;i&gt;1&lt;/i&gt;', $emptyHtml);
+        $this->assertStringContainsString('&lt;b&gt;bad.fr&lt;/b&gt;', $emptyHtml);
+        $this->assertStringNotContainsString('<script>e</script>', $emptyHtml);
+        $this->assertStringContainsString('<option value="2" selected>Professeur</option>', $emptyHtml);
+        $this->assertStringContainsString('Invitations en attente (0)', $emptyHtml);
+        $this->assertStringContainsString('Aucune invitation en attente.', $emptyHtml);
+        // Documente l'absence d'attribut id="role" sur Select alors que <label for="role"> est présent
+        $this->assertStringContainsString('<label for="role">Rôle</label>', $emptyHtml);
+        $this->assertStringNotContainsString('<select id="role"', $emptyHtml);
+
+        // Liste peuplée : rôle normal, rôle inconnu (fallback Élève), date valide, null ('—'), date non parsable, XSS
+        $inv1 = new User(10, 'e1@etu.univ-amu.fr', null, false, 3, null, '2026-01-01 00:00:00', '2026-06-15 14:30:00');
+        $inv2 = new User(11, 'e2@univ-amu.fr', null, false, 99, null, '2026-01-01 00:00:00', null);
+        $inv3 = new User(12, '<script>i</script>@univ-amu.fr', null, false, 2, null, '2026-01-01 00:00:00', 'not-a-date');
+
+        $popHtml = $view->render('admin_create_user', [
+            'errors'             => [],
+            'success'            => '',
+            'email'              => '',
+            'selectedRole'       => 1,
+            'allowedDomains'     => ['univ-amu.fr'],
+            'pendingInvitations' => [$inv1, $inv2, $inv3],
+            'title'              => 'Créer un compte',
+        ])->getContent();
+        $this->assertStringContainsString('Invitations en attente (3)', $popHtml);
+        $this->assertStringContainsString('<td>Admin</td>', $popHtml);
+        $this->assertStringContainsString('<td>Professeur</td>', $popHtml);
+        $this->assertStringContainsString('15/06/2026 14:30', $popHtml);
+        $this->assertStringContainsString('<td>Élève</td>', $popHtml);
+        $this->assertStringContainsString('<td class="member-date">—</td>', $popHtml);
+        $this->assertStringContainsString('<td class="member-date">not-a-date</td>', $popHtml);
+        $this->assertStringNotContainsString('<script>i</script>', $popHtml);
+        $this->assertStringContainsString('&lt;script&gt;i&lt;/script&gt;@univ-amu.fr', $popHtml);
+        $this->assertSame(3, substr_count($popHtml, 'action="/admin/users/resend"'));
+        // 1 formulaire d'invitation + 3 formulaires de renvoi = 4 champs CSRF
+        $this->assertSame(4, substr_count($popHtml, 'name="csrf" value="' . Csrf::token() . '"'));
     }
 }

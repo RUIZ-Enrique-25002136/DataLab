@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Controller\AuthController;
 use App\Core\Csrf;
-use App\Core\Env;
 use App\Core\Request;
 use App\Models\UserRepository;
 use PHPUnit\Framework\TestCase;
@@ -115,6 +114,33 @@ final class AuthControllerTest extends TestCase
         $this->assertSame([], SessionSpy::$regenerated);
     }
 
+    public function testLoginRejectsInvitedAccountWithNullPasswordWithGenericError(): void
+    {
+        DatabaseTestHelper::insertUser(
+            $this->pdo,
+            'invited@etu.univ-amu.fr',
+            null,
+            null,
+            verified: false,
+            activationToken: hash('sha256', 'tok'),
+            activationExpiresAt: '2099-01-01 00:00:00'
+        );
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        foreach (['', 'Secret1234'] as $pwd) {
+            $response = $this->makeController()->login(new Request([], [
+                'csrf'     => $csrf,
+                'email'    => 'invited@etu.univ-amu.fr',
+                'password' => $pwd,
+            ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
+
+            $this->assertStringContainsString('Email ou mot de passe incorrect.', $response->getContent());
+            $this->assertStringNotContainsString('Veuillez confirmer votre email', $response->getContent());
+            $this->assertArrayNotHasKey('user', $_SESSION);
+        }
+    }
+
     public function testLoginSucceedsForVerifiedAccountTrimsEmailAndRegeneratesSession(): void
     {
         $id = DatabaseTestHelper::insertUser($this->pdo, 'alice@example.com', 'alice', 'Secret1234', verified: true);
@@ -137,122 +163,38 @@ final class AuthControllerTest extends TestCase
         $this->assertSame(['id' => $id, 'email' => 'alice@example.com'], $_SESSION['user']);
     }
 
-    public function testRegisterFormRendersExpectedFieldsAndCsrf(): void
+    public function testRegisterFormAndRegisterRedirectToLoginWithoutSideEffects(): void
     {
-        $response = $this->makeController('/register')->registerForm(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/register']));
-        $html = $response->getContent();
+        $rGet = $this->makeController('/register')->registerForm(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/register']));
+        $this->assertSame(302, $rGet->getStatusCode());
+        $this->assertSame('/login', $rGet->getHeaders()['Location'] ?? null);
 
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('name="csrf" value="' . Csrf::token() . '"', $html);
-        $this->assertStringContainsString('name="login"', $html);
-        $this->assertStringContainsString('name="confirmation"', $html);
-    }
-
-    public function testRegisterCollectsAllValidationErrorsSimultaneously(): void
-    {
-        $_POST['csrf'] = 'invalid';
-
-        $response = $this->makeController('/register')->register(new Request([], [
-            'csrf'         => 'invalid',
-            'email'        => 'bad-email',
-            'login'        => 'x',
-            'password'     => '1234567',
-            'confirmation' => 'different',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-
-        $html = $response->getContent();
-        $this->assertStringContainsString('Session expirée, veuillez réessayer.', $html);
-        $this->assertStringContainsString('Email invalide.', $html);
-        $this->assertStringContainsString('Le login doit contenir entre 3 et 30 caractères', $html);
-        $this->assertStringContainsString('Le mot de passe doit contenir au moins 8 caractères.', $html);
-        $this->assertStringContainsString('Les mots de passe ne correspondent pas.', $html);
-        $this->assertSame([], MailSpy::$sent);
-    }
-
-    public function testRegisterRejectsDuplicateEmailAndDuplicateLoginWithSameGenericError(): void
-    {
-        DatabaseTestHelper::insertUser($this->pdo, 'taken@example.com', 'taken_login', 'Secret1234');
         $csrf = Csrf::token();
         $_POST['csrf'] = $csrf;
-
-        $respDupEmail = $this->makeController('/register')->register(new Request([], [
+        $rPost = $this->makeController('/register')->register(new Request([], [
             'csrf'         => $csrf,
-            'email'        => 'taken@example.com',
-            'login'        => 'fresh_login',
+            'email'        => 'newuser@etu.univ-amu.fr',
+            'login'        => 'new_user',
             'password'     => 'ValidPass123',
             'confirmation' => 'ValidPass123',
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
 
-        $respDupLogin = $this->makeController('/register')->register(new Request([], [
-            'csrf'         => $csrf,
-            'email'        => 'fresh@example.com',
-            'login'        => 'taken_login',
-            'password'     => 'ValidPass123',
-            'confirmation' => 'ValidPass123',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-
-        $this->assertStringContainsString('Données de connexion invalides.', $respDupEmail->getContent());
-        $this->assertStringContainsString('Données de connexion invalides.', $respDupLogin->getContent());
+        $this->assertSame(302, $rPost->getStatusCode());
+        $this->assertSame('/login', $rPost->getHeaders()['Location'] ?? null);
+        $this->assertNull($this->repo->findByEmail('newuser@etu.univ-amu.fr'));
         $this->assertSame([], MailSpy::$sent);
-    }
 
-    public function testRegisterSucceedsAtExact8CharPasswordCreatesUserAndSendsVerificationMail(): void
-    {
-        $envFile = tempnam(sys_get_temp_dir(), 'datalab_site_');
-        $this->assertIsString($envFile);
-        file_put_contents($envFile, "SITE_URL=https://datalab.test\n");
-        Env::charger($envFile);
-        unlink($envFile);
+        // Même sans CSRF, POST /register redirige immédiatement vers /login
+        $_POST = [];
+        $rPostNoCsrf = $this->makeController('/register')->register(new Request([], [], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
+        $this->assertSame(302, $rPostNoCsrf->getStatusCode());
+        $this->assertSame('/login', $rPostNoCsrf->getHeaders()['Location'] ?? null);
 
-        $csrf = Csrf::token();
-        $_POST['csrf'] = $csrf;
-
-        $response = $this->makeController('/register')->register(new Request([], [
-            'csrf'         => $csrf,
-            'email'        => '  newuser@example.com  ',
-            'login'        => '  new_user-1  ',
-            'password'     => '12345678',
-            'confirmation' => '12345678',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-
-        $html = $response->getContent();
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('Inscription réussie.', $html);
-        $this->assertStringContainsString('Veuillez vérifier votre email.', $html);
-
-        $created = $this->repo->findByEmail('newuser@example.com');
-        $this->assertNotNull($created);
-        $this->assertSame('new_user-1', $created->login);
-        $this->assertFalse($created->verified);
-        $this->assertTrue($created->verifyPassword('12345678'));
-
-        $this->assertCount(1, MailSpy::$sent);
-        $mail = MailSpy::last();
-        $this->assertNotNull($mail);
-        $this->assertSame('newuser@example.com', $mail['to']);
-        $this->assertSame('Confirme ton email', $mail['subject']);
-        $this->assertMatchesRegularExpression('#https://datalab\.test/verify\?token=[0-9a-f]{64}$#', $mail['message']);
-    }
-
-    public function testRegisterHandlesDatabaseErrorGracefullyWithoutSendingEmail(): void
-    {
-        // Table users absente pour déclencher un échec dans create() après emailExists/loginExists
-        // On crée une table avec un trigger SQLite qui bloque l'INSERT
-        $this->pdo->exec("CREATE TRIGGER block_insert BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;");
-
-        $csrf = Csrf::token();
-        $_POST['csrf'] = $csrf;
-
-        $response = $this->makeController('/register')->register(new Request([], [
-            'csrf'         => $csrf,
-            'email'        => 'fail@example.com',
-            'login'        => 'fail_user',
-            'password'     => 'Password123',
-            'confirmation' => 'Password123',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-
-        $this->assertStringContainsString('Une erreur est survenue.', $response->getContent());
-        $this->assertSame([], MailSpy::$sent);
+        // Même connecté, GET /register redirige vers /login
+        $_SESSION['user'] = ['id' => 1, 'email' => 'logged@univ-amu.fr'];
+        $rLogged = $this->makeController('/register')->registerForm(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/register']));
+        $this->assertSame(302, $rLogged->getStatusCode());
+        $this->assertSame('/login', $rLogged->getHeaders()['Location'] ?? null);
     }
 
     public function testVerifyConfirmsAccountOnceAndRejectsEmptyOrUnknownTokens(): void
@@ -305,53 +247,263 @@ final class AuthControllerTest extends TestCase
         $this->assertStringContainsString('Adresse mail non valide.', $html);
     }
 
-    public function testRegisterPreservesPasswordSpacesAndUsesDefaultSiteUrlFallback(): void
+    public function testActivateGetValidatesTokenAndTrimsWhitespace(): void
     {
-        $csrf = Csrf::token();
-        $_POST['csrf'] = $csrf;
-        $pwdWithSpaces = '  pass 123  ';
+        $rawToken = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $rawToken);
+        $future = (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s');
+        $past = (new DateTimeImmutable('-1 minute'))->format('Y-m-d H:i:s');
 
-        $response = $this->makeController('/register')->register(new Request([], [
-            'csrf'         => $csrf,
-            'email'        => 'spaces@example.com',
-            'login'        => str_repeat('z', 30), // Exact 30-char boundary
-            'password'     => $pwdWithSpaces,
-            'confirmation' => $pwdWithSpaces,
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
+        $this->repo->createInvited('valid@etu.univ-amu.fr', 2, $tokenHash, $future);
+        $expiredRaw = bin2hex(random_bytes(32));
+        $this->repo->createInvited('expired@etu.univ-amu.fr', 1, hash('sha256', $expiredRaw), $past);
+        $nullExpRaw = bin2hex(random_bytes(32));
+        DatabaseTestHelper::insertUser($this->pdo, 'nullexp@etu.univ-amu.fr', null, null, verified: false, activationToken: hash('sha256', $nullExpRaw), activationExpiresAt: null);
+        $verifiedRaw = bin2hex(random_bytes(32));
+        DatabaseTestHelper::insertUser($this->pdo, 'ver@etu.univ-amu.fr', 'ver_u', 'Pass1234', verified: true, activationToken: hash('sha256', $verifiedRaw), activationExpiresAt: $future);
 
-        $this->assertStringContainsString('Inscription réussie.', $response->getContent());
-        $user = $this->repo->findByEmail('spaces@example.com');
-        $this->assertNotNull($user);
-        $this->assertTrue($user->verifyPassword($pwdWithSpaces));
-        $this->assertFalse($user->verifyPassword(trim($pwdWithSpaces)));
+        // Jetons invalides, expirés, vides, ou empreinte SHA-256 directe
+        foreach (['', '   ', 'unknown', $expiredRaw, $nullExpRaw, $verifiedRaw, $tokenHash] as $badToken) {
+            $resp = $this->makeController('/activate')->activate(new Request(
+                ['token' => $badToken],
+                [],
+                ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/activate']
+            ));
+            $this->assertSame(200, $resp->getStatusCode());
+            $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $resp->getContent());
+            $this->assertStringNotContainsString('action="/activate"', $resp->getContent());
+        }
 
-        $mail = MailSpy::last();
-        $this->assertNotNull($mail);
-        $this->assertStringContainsString('https://beghin.alwaysdata.net/verify?token=', $mail['message']);
+        // Jeton valide entouré d'espaces -> formulaire affiché avec email et CSRF
+        $respOk = $this->makeController('/activate')->activate(new Request(
+            ['token' => '  ' . $rawToken . '  '],
+            [],
+            ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/activate']
+        ));
+        $html = $respOk->getContent();
+        $this->assertSame(200, $respOk->getStatusCode());
+        $this->assertStringContainsString('<strong>valid@etu.univ-amu.fr</strong>', $html);
+        $this->assertStringContainsString('action="/activate"', $html);
+        $this->assertStringContainsString('name="csrf" value="' . Csrf::token() . '"', $html);
+        $this->assertStringContainsString('name="token" value="' . $rawToken . '"', $html);
     }
 
-    public function testRegisterBoundaryLoginLengths3And31(): void
+    public function testActivatePostValidatesCsrfTokenAndFormFields(): void
     {
+        $rawToken = bin2hex(random_bytes(32));
+        $this->repo->createInvited('act@etu.univ-amu.fr', 1, hash('sha256', $rawToken), (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s'));
+        DatabaseTestHelper::insertUser($this->pdo, 'taken@univ-amu.fr', 'taken_u', 'Pass1234', verified: true);
+
+        // 1. CSRF invalide avec jeton valide -> erreur CSRF, formulaire toujours affiché
+        $_POST['csrf'] = 'wrong';
+        $rCsrf = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => 'wrong',
+            'token'        => $rawToken,
+            'login'        => 'x',
+            'password'     => '123',
+            'confirmation' => '456',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Session expirée, veuillez réessayer.', $rCsrf->getContent());
+        $this->assertStringNotContainsString('Le pseudo doit contenir', $rCsrf->getContent());
+        $this->assertStringContainsString('action="/activate"', $rCsrf->getContent());
+
+        // 2. CSRF invalide ET jeton invalide -> activate.php entre dans else et masque l'erreur CSRF
+        $rBothBad = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'  => 'wrong',
+            'token' => 'nope',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $rBothBad->getContent());
+        $this->assertStringNotContainsString('Session expirée', $rBothBad->getContent());
+
+        // 3. CSRF valide, jeton invalide -> court-circuit avant validation login/mot de passe
         $csrf = Csrf::token();
         $_POST['csrf'] = $csrf;
-
-        $r31 = $this->makeController('/register')->register(new Request([], [
+        $rBadTok = $this->makeController('/activate')->activate(new Request([], [
             'csrf'         => $csrf,
-            'email'        => 'l31@example.com',
+            'token'        => 'nope',
+            'login'        => 'x',
+            'password'     => '123',
+            'confirmation' => '456',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $rBadTok->getContent());
+        $this->assertStringNotContainsString('Le pseudo doit contenir', $rBadTok->getContent());
+
+        // 4. Pseudo invalide + mot de passe trop court (confirmation ignorée par elseif)
+        $rShort = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $rawToken,
+            'login'        => '  ab  ',
+            'password'     => '1234567',
+            'confirmation' => 'mismatch',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $htmlShort = $rShort->getContent();
+        $this->assertStringContainsString('Le pseudo doit contenir entre 3 et 30 caractères', $htmlShort);
+        $this->assertStringContainsString('Le mot de passe doit contenir au moins 8 caractères.', $htmlShort);
+        $this->assertStringNotContainsString('ne correspondent pas', $htmlShort);
+        $this->assertStringContainsString('name="login" value="ab"', $htmlShort);
+
+        // 5. Pseudo de 31 caractères rejeté
+        $rLong = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $rawToken,
             'login'        => str_repeat('a', 31),
             'password'     => 'ValidPass123',
             'confirmation' => 'ValidPass123',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-        $this->assertStringContainsString('Le login doit contenir entre 3 et 30 caractères', $r31->getContent());
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Le pseudo doit contenir entre 3 et 30 caractères', $rLong->getContent());
 
-        $r3 = $this->makeController('/register')->register(new Request([], [
+        // 6. Pseudo déjà utilisé + confirmation différente collectés ensemble
+        $rDup = $this->makeController('/activate')->activate(new Request([], [
             'csrf'         => $csrf,
-            'email'        => 'l3@example.com',
+            'token'        => $rawToken,
+            'login'        => 'taken_u',
+            'password'     => 'ValidPass123',
+            'confirmation' => 'OtherPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $htmlDup = $rDup->getContent();
+        $this->assertStringContainsString('Ce pseudo est déjà utilisé.', $htmlDup);
+        $this->assertStringContainsString('Les mots de passe ne correspondent pas.', $htmlDup);
+        $this->assertFalse($this->repo->findByEmail('act@etu.univ-amu.fr')?->verified);
+    }
+
+    public function testActivatePostSucceedsPreservesSpacesAndRoleBlocksReplayAndHandlesDbFailure(): void
+    {
+        $rawToken = bin2hex(random_bytes(32));
+        $this->repo->createInvited('ok@etu.univ-amu.fr', 2, hash('sha256', $rawToken), (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s'));
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        // Activation avec pseudo exact 30 caractères (avec espaces/retour ligne trimmés) et mot de passe de 8 octets avec espaces
+        $login30 = str_repeat('z', 30);
+        $pwd = '  ab12  ';
+        $resp = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $rawToken,
+            'login'        => "  {$login30}\n",
+            'password'     => $pwd,
+            'confirmation' => $pwd,
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+
+        $html = $resp->getContent();
+        $this->assertSame(200, $resp->getStatusCode());
+        $this->assertStringContainsString('Votre compte est activé.', $html);
+        $this->assertStringContainsString('href="/login"', $html);
+        $this->assertStringNotContainsString('action="/activate"', $html);
+        $this->assertArrayNotHasKey('user', $_SESSION);
+
+        $user = $this->repo->findByEmail('ok@etu.univ-amu.fr');
+        $this->assertNotNull($user);
+        $this->assertTrue($user->verified);
+        $this->assertSame($login30, $user->login);
+        $this->assertSame(2, $user->role);
+        $this->assertTrue($user->verifyPassword($pwd));
+        $this->assertFalse($user->verifyPassword(trim($pwd)));
+        $this->assertNull($user->activationExpiresAt);
+
+        // Rejeu impossible
+        $replay = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $rawToken,
+            'login'        => 'abc',
+            'password'     => 'OtherPass123',
+            'confirmation' => 'OtherPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $replay->getContent());
+        $this->assertSame($login30, $this->repo->findByEmail('ok@etu.univ-amu.fr')?->login);
+
+        // Échec BDD lors de activateAccount() (ex. condition de course / trigger UPDATE) -> message générique "Lien d'activation invalide ou expiré."
+        $rawToken2 = bin2hex(random_bytes(32));
+        $this->repo->createInvited('race@etu.univ-amu.fr', 1, hash('sha256', $rawToken2), (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s'));
+        $this->pdo->exec("CREATE TRIGGER block_act_upd BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'race'); END;");
+
+        $rFail = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $rawToken2,
             'login'        => 'abc',
             'password'     => 'ValidPass123',
             'confirmation' => 'ValidPass123',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-        $this->assertStringContainsString('Inscription réussie.', $r3->getContent());
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $rFail->getContent());
+        $this->assertFalse($this->repo->findByEmail('race@etu.univ-amu.fr')?->verified);
+    }
+
+    public function testActivatePostWhileLoggedInKeepsExistingSessionIntact(): void
+    {
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@univ-amu.fr', 'admin_s', 'Pass1234', verified: true, role: 3);
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@univ-amu.fr'];
+        $rawToken = bin2hex(random_bytes(32));
+        $this->repo->createInvited('other@etu.univ-amu.fr', 1, hash('sha256', $rawToken), (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s'));
+
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+        $resp = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $rawToken,
+            'login'        => 'other_u',
+            'password'     => 'ValidPass123',
+            'confirmation' => 'ValidPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+
+        $this->assertStringContainsString('Votre compte est activé.', $resp->getContent());
+        $this->assertSame(['id' => $adminId, 'email' => 'admin@univ-amu.fr'], $_SESSION['user']);
+    }
+
+    public function testActivateAuditEdgeCasesMinLoginBrokenPdoAndPostGetPriority(): void
+    {
+        // Jeton vide sur PDO cassé : findByActivationToken() n'est pas appelé
+        $brokenCtrl = new AuthController(new UserRepository(DatabaseTestHelper::createBrokenPdo()), DatabaseTestHelper::createView(['currentPath' => '/activate']));
+        $rBroken = $brokenCtrl->activate(new Request(['token' => '   '], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/activate']));
+        $this->assertSame(200, $rBroken->getStatusCode());
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $rBroken->getContent());
+
+        // Pseudo invalide déjà présent en base : l'erreur de format prime sur l'erreur de doublon
+        DatabaseTestHelper::insertUser($this->pdo, 'short@univ-amu.fr', 'a', 'Pass1234', verified: true);
+        $rawToken = bin2hex(random_bytes(32));
+        $this->repo->createInvited('min3@etu.univ-amu.fr', 1, hash('sha256', $rawToken), (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s'));
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $rFmt = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $rawToken,
+            'login'        => 'a',
+            'password'     => 'ValidPass123',
+            'confirmation' => 'ValidPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Le pseudo doit contenir entre 3 et 30 caractères', $rFmt->getContent());
+        $this->assertStringNotContainsString('déjà utilisé', $rFmt->getContent());
+
+        // Priorité POST > GET : un token POST vide masque un token GET valide (Request::get utilise ??)
+        $rEmptyPost = $this->makeController('/activate')->activate(new Request(
+            get: ['token' => $rawToken],
+            post: ['csrf' => $csrf, 'token' => '', 'login' => 'abc', 'password' => 'ValidPass123', 'confirmation' => 'ValidPass123'],
+            server: ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate?token=' . $rawToken]
+        ));
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $rEmptyPost->getContent());
+        $this->assertFalse($this->repo->findByEmail('min3@etu.univ-amu.fr')?->verified);
+
+        // Priorité POST > GET : un token POST valide prévaut sur un token GET invalide, et pseudo de 3 caractères accepté
+        $rOk = $this->makeController('/activate')->activate(new Request(
+            get: ['token' => 'wrong'],
+            post: ['csrf' => $csrf, 'token' => $rawToken, 'login' => 'abc', 'password' => 'ValidPass123', 'confirmation' => 'ValidPass123'],
+            server: ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate?token=wrong']
+        ));
+        $this->assertStringContainsString('Votre compte est activé.', $rOk->getContent());
+        $this->assertSame('abc', $this->repo->findByEmail('min3@etu.univ-amu.fr')?->login);
+
+        // Lorsque activateAccount() échoue (trigger), $pendingUser reste non-null donc le formulaire reste affiché avec l'erreur
+        $rawToken2 = bin2hex(random_bytes(32));
+        $this->repo->createInvited('keepform@etu.univ-amu.fr', 1, hash('sha256', $rawToken2), (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s'));
+        $this->pdo->exec("CREATE TRIGGER block_act_keep BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'fail'); END;");
+        $rKeep = $this->makeController('/activate')->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $rawToken2,
+            'login'        => 'xyz',
+            'password'     => 'ValidPass123',
+            'confirmation' => 'ValidPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $rKeep->getContent());
+        $this->assertStringContainsString('action="/activate"', $rKeep->getContent());
     }
 
     public function testLoginDoesNotTrimPasswordAndDoesNotRotateCsrfToken(): void
@@ -384,29 +536,5 @@ final class AuthControllerTest extends TestCase
         $resp = $this->makeController('/verify')->verify(new Request(['token' => ''], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/verify?token=']));
         $this->assertStringContainsString('Lien invalide', $resp->getContent());
         $this->assertFalse($this->repo->findById($id)?->verified);
-    }
-
-    public function testRegisterWithTrailingSlashInSiteUrlProducesDoubleSlashLink(): void
-    {
-        $envFile = tempnam(sys_get_temp_dir(), 'datalab_slash_');
-        $this->assertIsString($envFile);
-        file_put_contents($envFile, "SITE_URL=https://datalab.test/\n");
-        Env::charger($envFile);
-        unlink($envFile);
-
-        $csrf = Csrf::token();
-        $_POST['csrf'] = $csrf;
-
-        $this->makeController('/register')->register(new Request([], [
-            'csrf'         => $csrf,
-            'email'        => 'slash@example.com',
-            'login'        => 'slash_user',
-            'password'     => 'ValidPass123',
-            'confirmation' => 'ValidPass123',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-
-        $mail = MailSpy::last();
-        $this->assertNotNull($mail);
-        $this->assertStringContainsString('https://datalab.test//verify?token=', $mail['message']);
     }
 }

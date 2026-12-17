@@ -59,14 +59,55 @@ final class TokenAndAuthSecurityTest extends TestCase
         $this->assertTrue($user->verifyPassword('HijackedPass9'));
         $this->assertFalse($user->verified);
 
-        // Inversement : un jeton de reset permet de vérifier l'email via AuthController::verify()
+        // Inversement (corrigé par PR #126) : setToken() exige désormais verified = TRUE
         $resetToken = str_repeat('b8', 32);
-        $this->repo->setToken('unverified@example.com', $resetToken);
+        $this->assertFalse($this->repo->setToken('unverified@example.com', $resetToken));
         $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/verify']));
         $respVerify = $authCtrl->verify(new Request(['token' => $resetToken], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/verify']));
 
-        $this->assertStringContainsString('Email vérifié', $respVerify->getContent());
-        $this->assertTrue($this->repo->findByEmail('unverified@example.com')?->verified);
+        $this->assertStringContainsString('Lien invalide', $respVerify->getContent());
+        $this->assertFalse($this->repo->findByEmail('unverified@example.com')?->verified);
+    }
+
+    public function testActivationTokenIsIsolatedFromVerifyAndResetEndpoints(): void
+    {
+        $rawToken = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $rawToken);
+        $future = (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s');
+        $this->repo->createInvited('iso@etu.univ-amu.fr', 1, $tokenHash, $future);
+
+        // Ni le jeton brut ni son empreinte SHA-256 ne fonctionnent sur /verify ou /reset-password
+        $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/verify']));
+        $pwdCtrl = new PasswordController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/reset-password']));
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        foreach ([$rawToken, $tokenHash] as $candidate) {
+            $rVer = $authCtrl->verify(new Request(['token' => $candidate], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/verify']));
+            $this->assertStringContainsString('Lien invalide', $rVer->getContent());
+
+            $rRes = $pwdCtrl->reset(new Request([], [
+                'csrf'         => $csrf,
+                'token'        => $candidate,
+                'password'     => 'HijackedPass9',
+                'confirmation' => 'HijackedPass9',
+            ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/reset-password']));
+            $this->assertStringContainsString('Lien invalide', $rRes->getContent());
+        }
+
+        // Un verify_token classique ne fonctionne pas sur /activate
+        $verifyTok = str_repeat('c7', 32);
+        $this->repo->create('legacy@example.com', 'leg_iso', 'InitialPass1', $verifyTok);
+        $rAct = $authCtrl->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $verifyTok,
+            'login'        => 'hijack_login',
+            'password'     => 'HijackedPass9',
+            'confirmation' => 'HijackedPass9',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Lien d&#039;activation invalide ou expiré.', $rAct->getContent());
+        $this->assertFalse($this->repo->findByEmail('iso@etu.univ-amu.fr')?->verified);
+        $this->assertFalse($this->repo->findByEmail('legacy@example.com')?->verified);
     }
 
     public function testLogoutAcceptsGetWithoutCsrfProtection(): void
@@ -149,25 +190,32 @@ final class TokenAndAuthSecurityTest extends TestCase
         $this->assertStringNotContainsString('Veuillez confirmer votre email', $html);
     }
 
-    public function testRegisterIgnoresMailReturnValueWhenMailFails(): void
+    public function testAdminInviteAndResendIgnoreMailReturnValueWhenMailFails(): void
     {
-        // Documente le fait que mail() === false n'est pas vérifié dans AuthController::register()
+        // Documente le fait que mail() === false n'est pas vérifié dans AdminController::createUser() / resendInvitation()
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@univ-amu.fr', 'admin_m', 'Pass1234', verified: true, role: 3);
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@univ-amu.fr'];
         MailSpy::$returnValue = false;
         $csrf = Csrf::token();
         $_POST['csrf'] = $csrf;
 
-        $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/register']));
-        $response = $authCtrl->register(new Request([], [
-            'csrf'         => $csrf,
-            'email'        => 'mailfail@example.com',
-            'login'        => 'mailfail_u',
-            'password'     => 'ValidPass123',
-            'confirmation' => 'ValidPass123',
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
+        $adminCtrl = new AdminController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/admin/users/new']));
+        $rCreate = $adminCtrl->createUser(new Request([], [
+            'csrf'  => $csrf,
+            'email' => 'mailfail@etu.univ-amu.fr',
+            'role'  => '1',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/users/new']));
 
-        $this->assertStringContainsString('Inscription réussie.', $response->getContent());
-        $this->assertNotNull($this->repo->findByEmail('mailfail@example.com'));
-        $this->assertCount(1, MailSpy::$sent);
+        $this->assertStringContainsString('Invitation envoyée à mailfail@etu.univ-amu.fr.', $rCreate->getContent());
+        $invited = $this->repo->findByEmail('mailfail@etu.univ-amu.fr');
+        $this->assertNotNull($invited);
+
+        $rResend = $adminCtrl->resendInvitation(new Request([], [
+            'csrf'    => $csrf,
+            'user_id' => (string) $invited->id,
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/users/resend']));
+        $this->assertStringContainsString('Nouveau lien d&#039;activation envoyé à mailfail@etu.univ-amu.fr.', $rResend->getContent());
+        $this->assertCount(2, MailSpy::$sent);
     }
 
     public function testAdminCanDeleteOwnAccountEvenAsSoleAdmin(): void
@@ -197,15 +245,18 @@ final class TokenAndAuthSecurityTest extends TestCase
         $this->assertSame(4, mb_strlen($fourAccentChars, 'UTF-8'));
         $this->assertSame(8, strlen($fourAccentChars));
 
-        $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/register']));
-        $resp = $authCtrl->register(new Request([], [
+        $rawToken = bin2hex(random_bytes(32));
+        $this->repo->createInvited('utf8pwd@etu.univ-amu.fr', 1, hash('sha256', $rawToken), (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s'));
+
+        $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/activate']));
+        $resp = $authCtrl->activate(new Request([], [
             'csrf'         => $csrf,
-            'email'        => 'utf8pwd@example.com',
+            'token'        => $rawToken,
             'login'        => 'utf8_user',
             'password'     => $fourAccentChars,
             'confirmation' => $fourAccentChars,
-        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
-        $this->assertStringContainsString('Inscription réussie.', $resp->getContent());
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Votre compte est activé.', $resp->getContent());
 
         // Bcrypt tronque silencieusement au-delà de 72 octets
         $prefix72 = str_repeat('A', 72);
@@ -226,5 +277,61 @@ final class TokenAndAuthSecurityTest extends TestCase
 
         $this->assertSame(200, $resp->getStatusCode());
         $this->assertStringContainsString('0 membres inscrits.', $resp->getContent());
+
+        // Même absence de garde sur createUser() et resendInvitation()
+        $rNew = $adminCtrl->createUser(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/admin/users/new']));
+        $this->assertSame(200, $rNew->getStatusCode());
+    }
+
+    public function testResendInvitationTargetsLegacyUnverifiedUserAndActivationLeavesVerifyTokenIntact(): void
+    {
+        // Documente deux anomalies PR #126 :
+        // 1. resendInvitation() ne vérifie pas que le compte avait un activation_token (cible tout non vérifié)
+        // 2. activateAccount() ne remet pas verify_token à NULL
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@univ-amu.fr', 'admin_l', 'Pass1234', verified: true, role: 3);
+        $legacyVerifyTok = str_repeat('d5', 32);
+        $legacyId = DatabaseTestHelper::insertUser($this->pdo, 'legacy@univ-amu.fr', 'legacy_old', 'OldPass123', verified: false, verifyToken: $legacyVerifyTok);
+
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@univ-amu.fr'];
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $adminCtrl = new AdminController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/admin/users/resend']));
+        $rResend = $adminCtrl->resendInvitation(new Request([], [
+            'csrf'    => $csrf,
+            'user_id' => (string) $legacyId,
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/admin/users/resend']));
+        $this->assertStringContainsString('Nouveau lien d&#039;activation envoyé', $rResend->getContent());
+
+        $mail = MailSpy::last();
+        $this->assertNotNull($mail);
+        $this->assertSame(1, preg_match('#token=([0-9a-f]{64})#', $mail['message'], $m));
+
+        $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/activate']));
+        $rAct = $authCtrl->activate(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => $m[1],
+            'login'        => 'legacy_new',
+            'password'     => 'NewPass123',
+            'confirmation' => 'NewPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate']));
+        $this->assertStringContainsString('Votre compte est activé.', $rAct->getContent());
+        $this->assertTrue($this->repo->tokenExists($legacyVerifyTok));
+    }
+
+    public function testActivateAcceptsTokenFromQueryStringOnPost(): void
+    {
+        $rawToken = bin2hex(random_bytes(32));
+        $this->repo->createInvited('qs@etu.univ-amu.fr', 1, hash('sha256', $rawToken), (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s'));
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/activate']));
+        $resp = $authCtrl->activate(new Request(
+            get: ['token' => $rawToken],
+            post: ['csrf' => $csrf, 'login' => 'qs_user', 'password' => 'ValidPass123', 'confirmation' => 'ValidPass123'],
+            server: ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/activate?token=' . $rawToken]
+        ));
+        $this->assertStringContainsString('Votre compte est activé.', $resp->getContent());
     }
 }

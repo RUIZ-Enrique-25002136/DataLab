@@ -305,6 +305,9 @@ final class UserRepositoryTest extends TestCase
             $this->assertFalse($this->repo->tokenExists($payload));
             $this->assertFalse($this->repo->resetPassword($payload, 'HackedPass123'));
             $this->assertFalse($this->repo->verifyEmail($payload));
+            $this->assertNull($this->repo->findByActivationToken($payload));
+            $this->assertFalse($this->repo->activateAccount($payload, 'hacked_login', 'HackedPass123'));
+            $this->assertFalse($this->repo->refreshActivationToken(999999, $payload, '2099-01-01 00:00:00'));
         }
 
         // Verify table and original user remain completely intact
@@ -419,5 +422,188 @@ final class UserRepositoryTest extends TestCase
         $neg = $this->repo->paginateMembers(1, -2);
         $this->assertSame(1, $neg['pages']);
         $this->assertCount(2, $neg['members']);
+    }
+
+    public function testSetTokenRejectsUnverifiedAndInvitedAccounts(): void
+    {
+        $this->repo->create('unv@example.com', 'unv_u', 'Pass1234', 'orig_tok');
+        $invHash = hash('sha256', 'inv_raw');
+        $this->repo->createInvited('inv@etu.univ-amu.fr', 1, $invHash, '2099-01-01 00:00:00');
+
+        $this->assertFalse($this->repo->setToken('unv@example.com', 'new_tok'));
+        $this->assertFalse($this->repo->setToken('inv@etu.univ-amu.fr', 'new_tok2'));
+        $this->assertTrue($this->repo->tokenExists('orig_tok'));
+        $this->assertNotNull($this->repo->findByActivationToken($invHash));
+    }
+
+    public function testCreateInvitedAndFindByActivationTokenLifecycle(): void
+    {
+        $future = (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s');
+        $past = (new DateTimeImmutable('-1 second'))->format('Y-m-d H:i:s');
+        $hash = hash('sha256', 'raw_token_1');
+
+        $this->assertTrue($this->repo->createInvited('student@etu.univ-amu.fr', User::ROLE_TEACHER, $hash, $future));
+        // Email dupliqué rejeté
+        $this->assertFalse($this->repo->createInvited('student@etu.univ-amu.fr', User::ROLE_STUDENT, hash('sha256', 'other'), $future));
+
+        // Le compte invité n'est pas compté parmi les membres vérifiés
+        $this->assertSame(0, $this->repo->countMembers());
+
+        $found = $this->repo->findByActivationToken($hash);
+        $this->assertInstanceOf(User::class, $found);
+        $this->assertSame('student@etu.univ-amu.fr', $found->email);
+        $this->assertNull($found->login);
+        $this->assertNull($found->passwordHash);
+        $this->assertFalse($found->verified);
+        $this->assertSame(User::ROLE_TEACHER, $found->role);
+        $this->assertSame($future, $found->activationExpiresAt);
+
+        // Jetons vides, inconnus ou expirés rejetés
+        $this->assertNull($this->repo->findByActivationToken(''));
+        $this->assertNull($this->repo->findByActivationToken('raw_token_1'));
+        $this->assertNull($this->repo->findByActivationToken('unknown'));
+
+        $expiredHash = hash('sha256', 'expired_tok');
+        $this->repo->createInvited('expired@etu.univ-amu.fr', 1, $expiredHash, $past);
+        $this->assertNull($this->repo->findByActivationToken($expiredHash));
+
+        // Date d'expiration NULL rejetée
+        $nullExpHash = hash('sha256', 'null_exp');
+        DatabaseTestHelper::insertUser($this->pdo, 'nullexp@etu.univ-amu.fr', null, null, verified: false, activationToken: $nullExpHash, activationExpiresAt: null);
+        $this->assertNull($this->repo->findByActivationToken($nullExpHash));
+
+        // Compte déjà vérifié avec activation_token rejeté
+        $verifiedHash = hash('sha256', 'ver_tok');
+        DatabaseTestHelper::insertUser($this->pdo, 'ver@etu.univ-amu.fr', 'ver_u', 'Pass1234', verified: true, activationToken: $verifiedHash, activationExpiresAt: $future);
+        $this->assertNull($this->repo->findByActivationToken($verifiedHash));
+
+        // Chaîne vide en base ignorée grâce à la garde $tokenHash === ''
+        DatabaseTestHelper::insertUser($this->pdo, 'emptyact@etu.univ-amu.fr', null, null, verified: false, activationToken: '', activationExpiresAt: $future);
+        $this->assertNull($this->repo->findByActivationToken(''));
+    }
+
+    public function testActivateAccountSetsCredentialsClearsTokenAndHandlesFailures(): void
+    {
+        $future = (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s');
+        $past = (new DateTimeImmutable('-5 minutes'))->format('Y-m-d H:i:s');
+        DatabaseTestHelper::insertUser($this->pdo, 'taken@univ-amu.fr', 'taken_login', 'Pass1234', verified: true);
+
+        $this->assertFalse($this->repo->activateAccount('', 'any_login', 'Password123'));
+        $this->assertFalse($this->repo->activateAccount('nonexistent', 'any_login', 'Password123'));
+
+        $expiredHash = hash('sha256', 'exp');
+        $this->repo->createInvited('exp@etu.univ-amu.fr', 1, $expiredHash, $past);
+        $this->assertFalse($this->repo->activateAccount($expiredHash, 'exp_login', 'Password123'));
+
+        $hash = hash('sha256', 'valid_act');
+        $this->repo->createInvited('ok@etu.univ-amu.fr', User::ROLE_ADMIN, $hash, $future);
+
+        // Collision UNIQUE sur login -> renvoie false et laisse le compte non activé
+        $this->assertFalse($this->repo->activateAccount($hash, 'taken_login', 'Password123'));
+        $this->assertFalse($this->repo->findByEmail('ok@etu.univ-amu.fr')?->verified);
+
+        // Activation nominale
+        $this->assertTrue($this->repo->activateAccount($hash, 'fresh_admin', 'StrongPass99!'));
+        $user = $this->repo->findByEmail('ok@etu.univ-amu.fr');
+        $this->assertNotNull($user);
+        $this->assertTrue($user->verified);
+        $this->assertSame('fresh_admin', $user->login);
+        $this->assertSame(User::ROLE_ADMIN, $user->role);
+        $this->assertNull($user->activationExpiresAt);
+        $this->assertTrue($user->verifyPassword('StrongPass99!'));
+        $this->assertNull($this->repo->findByActivationToken($hash));
+
+        $rawRow = $this->pdo->query("SELECT activation_token, activation_expires_at FROM users WHERE email = 'ok@etu.univ-amu.fr'")->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($rawRow);
+        $this->assertNull($rawRow['activation_token']);
+        $this->assertNull($rawRow['activation_expires_at']);
+
+        // Rejeu impossible
+        $this->assertFalse($this->repo->activateAccount($hash, 'other_login', 'OtherPass99!'));
+    }
+
+    public function testFindPendingInvitationsFiltersAndOrdersAndIncludesExpired(): void
+    {
+        $future = (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s');
+        $past = (new DateTimeImmutable('-2 days'))->format('Y-m-d H:i:s');
+
+        // Exclus : vérifié, non vérifié hérité sans activation_token
+        DatabaseTestHelper::insertUser($this->pdo, 'v@univ-amu.fr', 'ver', 'Pass1234', verified: true);
+        DatabaseTestHelper::insertUser($this->pdo, 'legacy_unv@univ-amu.fr', 'leg', 'Pass1234', verified: false, verifyToken: 'vt');
+        DatabaseTestHelper::insertUser($this->pdo, 'v_with_tok@univ-amu.fr', 'vt_u', 'Pass1234', verified: true, activationToken: 'h0', activationExpiresAt: $future);
+
+        // Inclus : non vérifié avec activation_token (y compris expiré)
+        $idOld = DatabaseTestHelper::insertUser($this->pdo, 'old@etu.univ-amu.fr', null, null, verified: false, createdAt: '2026-01-01 10:00:00', activationToken: 'h1', activationExpiresAt: $past);
+        $idTie1 = DatabaseTestHelper::insertUser($this->pdo, 'tie1@etu.univ-amu.fr', null, null, verified: false, createdAt: '2026-02-01 10:00:00', activationToken: 'h2', activationExpiresAt: $future);
+        $idTie2 = DatabaseTestHelper::insertUser($this->pdo, 'tie2@etu.univ-amu.fr', null, null, verified: false, createdAt: '2026-02-01 10:00:00', activationToken: 'h3', activationExpiresAt: $future);
+
+        $pending = $this->repo->findPendingInvitations();
+        $this->assertSame([$idTie2, $idTie1, $idOld], array_map(fn(User $u) => $u->id, $pending));
+    }
+
+    public function testRefreshActivationTokenAndBrokenPdoHandling(): void
+    {
+        $oldHash = hash('sha256', 'old');
+        $newHash = hash('sha256', 'new');
+        $past = (new DateTimeImmutable('-1 day'))->format('Y-m-d H:i:s');
+        $future = (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s');
+
+        $invId = DatabaseTestHelper::insertUser($this->pdo, 'inv@etu.univ-amu.fr', null, null, verified: false, activationToken: $oldHash, activationExpiresAt: $past);
+        $verId = DatabaseTestHelper::insertUser($this->pdo, 'ver@univ-amu.fr', 'ver_u', 'Pass1234', verified: true);
+        $legacyId = DatabaseTestHelper::insertUser($this->pdo, 'leg@univ-amu.fr', 'leg_u', 'Pass1234', verified: false, verifyToken: 'vt');
+
+        $this->assertTrue($this->repo->refreshActivationToken($invId, $newHash, $future));
+        $this->assertNull($this->repo->findByActivationToken($oldHash));
+        $this->assertSame($invId, $this->repo->findByActivationToken($newHash)?->id);
+
+        // Compte vérifié ou inexistant -> false
+        $this->assertFalse($this->repo->refreshActivationToken($verId, hash('sha256', 'x'), $future));
+        $this->assertFalse($this->repo->refreshActivationToken(999999, hash('sha256', 'x'), $future));
+
+        // Documente le comportement actuel : refreshActivationToken accepte aussi un compte hérité non vérifié sans activation_token
+        $legHash = hash('sha256', 'leg_new');
+        $this->assertTrue($this->repo->refreshActivationToken($legacyId, $legHash, $future));
+        $this->assertSame($legacyId, $this->repo->findByActivationToken($legHash)?->id);
+
+        // Contrairement à create()/update*, les nouvelles méthodes d'écriture encadrent prepare() dans try/catch
+        $brokenRepo = new UserRepository(DatabaseTestHelper::createBrokenPdo());
+        $this->assertFalse($brokenRepo->createInvited('x@univ-amu.fr', 1, $newHash, $future));
+        $this->assertFalse($brokenRepo->activateAccount($newHash, 'login', 'Password123'));
+        $this->assertFalse($brokenRepo->refreshActivationToken(1, $newHash, $future));
+
+        // En revanche findByActivationToken() propage PDOException
+        $this->expectException(PDOException::class);
+        $brokenRepo->findByActivationToken($newHash);
+    }
+
+    public function testActivationTokenExactBoundaryEmptyTokenGuardAndBrokenPendingQuery(): void
+    {
+        // Borne exacte : activation_expires_at === now (comparaison stricte >) est rejetée
+        $now = (new DateTimeImmutable())->format('Y-m-d H:i:s');
+        $eqHash = hash('sha256', 'exact_now');
+        $this->repo->createInvited('now@etu.univ-amu.fr', 1, $eqHash, $now);
+        $this->assertNull($this->repo->findByActivationToken($eqHash));
+        $this->assertFalse($this->repo->activateAccount($eqHash, 'now_login', 'Password123'));
+
+        // activateAccount('') renvoie false même si une ligne en base possède activation_token = ''
+        $future = (new DateTimeImmutable('+7 days'))->format('Y-m-d H:i:s');
+        DatabaseTestHelper::insertUser($this->pdo, 'emptyact2@etu.univ-amu.fr', null, null, verified: false, activationToken: '', activationExpiresAt: $future);
+        $this->assertFalse($this->repo->activateAccount('', 'empty_login', 'Password123'));
+
+        // hydrate() distingue password = '' de password = NULL
+        $this->pdo->exec("UPDATE users SET password = '' WHERE email = 'emptyact2@etu.univ-amu.fr'");
+        $hydrated = $this->repo->findByEmail('emptyact2@etu.univ-amu.fr');
+        $this->assertNotNull($hydrated);
+        $this->assertSame('', $hydrated->passwordHash);
+        $this->assertFalse($hydrated->verifyPassword(''));
+
+        // Avec jeton vide, findByActivationToken() et activateAccount() ne touchent pas PDO
+        $brokenRepo = new UserRepository(DatabaseTestHelper::createBrokenPdo());
+        $this->assertNull($brokenRepo->findByActivationToken(''));
+        $this->assertFalse($brokenRepo->activateAccount('', 'any', 'Password123'));
+
+        // findPendingInvitations() propage PDOException (pas de try/catch)
+        $this->expectException(PDOException::class);
+        $brokenRepo->findPendingInvitations();
     }
 }
