@@ -176,4 +176,52 @@ final class RoutingIntegrationTest extends TestCase
         $this->assertSame(302, $response->getStatusCode());
         $this->assertSame('/login', $response->getHeaders()['Location'] ?? null);
     }
+
+    public function testRoutesHaveNoDuplicateMethodPathPairsAndSitemapEntriesHaveTitles(): void
+    {
+        $seen = [];
+        foreach ($this->routes as $idx => $route) {
+            $key = $route[0] . ' ' . $route[1];
+            $this->assertArrayNotHasKey($key, $seen, "Route dupliquée détectée : {$key}");
+            $seen[$key] = $idx;
+
+            if (($route[4] ?? false) === true) {
+                $this->assertSame('GET', $route[0], "Une route sitemap doit être en GET : {$key}");
+                $this->assertIsString($route[3] ?? null, "Titre sitemap manquant pour : {$key}");
+                $this->assertNotSame('', trim((string) $route[3]), "Titre sitemap vide pour : {$key}");
+            }
+        }
+    }
+
+    public function testAllProtectedPostRoutesRedirectGuestsToLogin(): void
+    {
+        foreach (['/account', '/account/password', '/account/delete', '/adminRole'] as $path) {
+            $response = $this->makeRouter($path)->dispatch(new Request([], [], [
+                'REQUEST_METHOD' => 'POST',
+                'REQUEST_URI'    => $path,
+            ]));
+
+            $this->assertSame(302, $response->getStatusCode(), "POST {$path} doit rediriger un visiteur");
+            $this->assertSame('/login', $response->getHeaders()['Location'] ?? null);
+        }
+    }
+
+    public function testPublicHtaccessAndLayoutStaticAssetsExist(): void
+    {
+        $publicDir = dirname(__DIR__, 2) . '/public';
+        $htaccess = file_get_contents($publicDir . '/.htaccess');
+        $this->assertIsString($htaccess);
+        $this->assertStringContainsString('RewriteEngine On', $htaccess);
+        $this->assertStringContainsString('RewriteRule ^ index.php [QSA,L]', $htaccess);
+
+        foreach ([
+            '/css/style.css',
+            '/assets/logo.png',
+            '/assets/x.svg',
+            '/assets/facebook.svg',
+            '/assets/instagram.svg',
+        ] as $asset) {
+            $this->assertFileExists($publicDir . $asset, "Ressource statique référencée manquante : {$asset}");
+        }
+    }
 }

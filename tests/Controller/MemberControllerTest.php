@@ -160,4 +160,19 @@ final class MemberControllerTest extends TestCase
         $this->assertStringContainsString('11 membres inscrits.', $html11);
         $this->assertStringContainsString('Page 1 sur 2', $html11);
     }
+
+    public function testEmptySessionArrayRedirectsAndMemberEmailsAreNeverExposed(): void
+    {
+        $_SESSION['user'] = [];
+        $rEmpty = $this->makeController()->index(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/members']));
+        $this->assertSame(302, $rEmpty->getStatusCode());
+        $this->assertSame('/login', $rEmpty->getHeaders()['Location'] ?? null);
+
+        $id = DatabaseTestHelper::insertUser($this->pdo, 'private_email@example.com', 'public_nick', 'Pass1234', verified: true);
+        $_SESSION['user'] = ['id' => $id, 'email' => 'viewer@example.com'];
+
+        $html = $this->makeController()->index(new Request(['page' => ['2']], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/members']))->getContent();
+        $this->assertStringContainsString('public_nick', $html);
+        $this->assertStringNotContainsString('private_email@example.com', $html);
+    }
 }

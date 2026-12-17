@@ -133,4 +133,57 @@ final class ViewTest extends TestCase
         $this->assertStringContainsString('SHADOWED_MARKER', $html);
         $this->assertStringNotContainsString('<h1>Bienvenue</h1>', $html);
     }
+
+    public function testCaptureUsesExtrSkipToProtectInternalTemplatePathVariable(): void
+    {
+        $view = new View($this->viewsDir, ['user' => null, 'currentPath' => '/']);
+
+        $html = $view->render('home', [
+            'title'   => 'Protected',
+            'fichier' => '404.php',
+        ])->getContent();
+
+        $this->assertStringContainsString('<h1>Bienvenue</h1>', $html);
+        $this->assertStringNotContainsString('404 - Page non trouvée', $html);
+        $this->assertStringNotContainsString('<meta name="description"', $html);
+        $this->assertStringNotContainsString('<meta name="robots"', $html);
+    }
+
+    public function testNoindexFalseOmitsRobotsMetaTag(): void
+    {
+        $view = new View($this->viewsDir, ['user' => null, 'currentPath' => '/']);
+        $html = $view->render('home', ['title' => 'Indexable', 'noindex' => false])->getContent();
+
+        $this->assertStringNotContainsString('<meta name="robots"', $html);
+    }
+
+    public function testCaptureLeavesOutputBufferOpenWhenTemplateThrows(): void
+    {
+        // Documente l'absence de try/finally autour de ob_start() dans View::capture()
+        $tmpDir = sys_get_temp_dir() . '/datalab_view_err_' . uniqid();
+        mkdir($tmpDir, 0700, true);
+        file_put_contents($tmpDir . '/boom.php', '<?php echo "partial"; throw new RuntimeException("boom");');
+        file_put_contents($tmpDir . '/layout.php', '<?= $content ?>');
+
+        $levelBefore = ob_get_level();
+        try {
+            $view = new View($tmpDir);
+            $caught = false;
+            try {
+                $view->render('boom');
+            } catch (RuntimeException $e) {
+                $caught = true;
+                $this->assertSame('boom', $e->getMessage());
+            }
+            $this->assertTrue($caught);
+            $this->assertSame($levelBefore + 1, ob_get_level());
+        } finally {
+            while (ob_get_level() > $levelBefore) {
+                ob_end_clean();
+            }
+            @unlink($tmpDir . '/boom.php');
+            @unlink($tmpDir . '/layout.php');
+            @rmdir($tmpDir);
+        }
+    }
 }

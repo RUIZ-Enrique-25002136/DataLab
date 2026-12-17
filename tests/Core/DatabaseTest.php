@@ -88,4 +88,50 @@ final class DatabaseTest extends TestCase
             unlink($envFile);
         }
     }
+
+    public function testConnexionReturnsCachedSingletonInstanceWithoutReadingEnv(): void
+    {
+        $ref = new ReflectionClass(Database::class);
+        $prop = $ref->getProperty('instance');
+        $previous = $prop->getValue();
+        $sqlite = new PDO('sqlite::memory:');
+
+        try {
+            $prop->setValue(null, $sqlite);
+            $this->assertSame($sqlite, Database::connexion());
+        } finally {
+            $prop->setValue(null, $previous);
+        }
+    }
+
+    public function testConnexionDoesNotRequireOptionalDbPortKey(): void
+    {
+        if (!extension_loaded('pdo_mysql')) {
+            $this->markTestSkipped('pdo_mysql extension not loaded.');
+        }
+
+        $envFile = tempnam(sys_get_temp_dir(), 'datalab_db_port_');
+        $this->assertIsString($envFile);
+        // Utilise un nom d'hôte invalide sans DB_PORT pour vérifier que le port par défaut (3306) est accepté
+        file_put_contents(
+            $envFile,
+            "DB_HOST=127.0.0.1\nDB_NAME=nonexistent_db\nDB_USER=u\nDB_PASS=p\n"
+        );
+
+        try {
+            $autoload = dirname(__DIR__, 2) . '/autoload.php';
+            $code = sprintf(
+                'require %s; App\Core\Env::charger(%s); App\Core\Database::connexion();',
+                var_export($autoload, true),
+                var_export($envFile, true)
+            );
+            $stdout = [];
+            exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>/dev/null', $stdout);
+            $body = implode("\n", $stdout);
+
+            $this->assertStringNotContainsString('clé DB_PORT absente', $body);
+        } finally {
+            unlink($envFile);
+        }
+    }
 }

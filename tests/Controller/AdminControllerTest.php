@@ -273,4 +273,25 @@ final class AdminControllerTest extends TestCase
         $this->assertStringContainsString('action="/adminRole?page=2"', $html);
         $this->assertSame(1, $this->repo->findById($admin2Id)?->role);
     }
+
+    public function testAdminHandlesArrayInputsInvalidPageAndEmptySessionUser(): void
+    {
+        $_SESSION['user'] = [];
+        $rEmpty = $this->makeController()->adminRole(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/adminRole']));
+        $this->assertSame(302, $rEmpty->getStatusCode());
+        $this->assertSame('/login', $rEmpty->getHeaders()['Location'] ?? null);
+
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@example.com', 'admin', 'Pass1234', verified: true, role: 3);
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@example.com'];
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $rArr = $this->makeController()->adminRole(new Request(
+            get: ['page' => ['bad']],
+            post: ['csrf' => $csrf, 'user_id' => ['1'], 'role' => ['2']],
+            server: ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/adminRole']
+        ));
+        $this->assertSame(200, $rArr->getStatusCode());
+        $this->assertStringContainsString('Données invalides.', $rArr->getContent());
+    }
 }

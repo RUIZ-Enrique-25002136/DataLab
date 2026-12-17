@@ -333,4 +333,45 @@ final class AccountControllerTest extends TestCase
         $this->assertStringNotContainsString('Votre Pseudo a été modifié.', $html);
         $this->assertTrue($this->repo->findById($id)?->verifyPassword(' New Pass 9 '));
     }
+
+    public function testEmptySessionUserArrayRedirectsToLoginAndStringIdIsAccepted(): void
+    {
+        $_SESSION['user'] = [];
+        $rEmpty = $this->makeController()->show(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/account']));
+        $this->assertSame(302, $rEmpty->getStatusCode());
+        $this->assertSame('/login', $rEmpty->getHeaders()['Location'] ?? null);
+
+        $id = DatabaseTestHelper::insertUser($this->pdo, 'str@example.com', 'str_user', 'Secret1234');
+        $_SESSION['user'] = ['id' => (string) $id, 'email' => 'str@example.com'];
+        $rStr = $this->makeController()->show(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/account']));
+        $this->assertSame(200, $rStr->getStatusCode());
+        $this->assertStringContainsString('str_user', $rStr->getContent());
+    }
+
+    public function testUpdatePasswordDoesNotRegenerateSessionIdAndShortCircuitsOnFirstError(): void
+    {
+        $id = DatabaseTestHelper::insertUser($this->pdo, 'sess@example.com', 'sess_u', 'CurrentPass1');
+        $this->loginAs($id, 'sess@example.com');
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $rErr = $this->makeController()->updatePassword(new Request([], [
+            'csrf'                  => $csrf,
+            'current_password'      => 'Wrong',
+            'new_password'          => '123',
+            'password_confirmation' => '456',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account/password']));
+        $errHtml = $rErr->getContent();
+        $this->assertStringContainsString('Le mot de passe actuel est incorrect.', $errHtml);
+        $this->assertStringNotContainsString('au moins 8 caractères', $errHtml);
+
+        $rOk = $this->makeController()->updatePassword(new Request([], [
+            'csrf'                  => $csrf,
+            'current_password'      => 'CurrentPass1',
+            'new_password'          => 'BrandNewPass9',
+            'password_confirmation' => 'BrandNewPass9',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account/password']));
+        $this->assertStringContainsString('Votre mot de passe a été modifié.', $rOk->getContent());
+        $this->assertSame([], SessionSpy::$regenerated);
+    }
 }

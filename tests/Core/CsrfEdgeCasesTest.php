@@ -148,4 +148,16 @@ final class CsrfEdgeCasesTest extends TestCase
         $this->expectException(TypeError::class);
         Csrf::check();
     }
+
+    public function testCheckRejectsNullAndAcceptsFalsyStringZeroSessionToken(): void
+    {
+        Csrf::token();
+        $_POST['csrf'] = null;
+        $this->assertFalse(Csrf::check());
+
+        // Csrf::check() teste `$token !== ''` alors que Csrf::token() teste `empty()`
+        $_SESSION['csrf'] = '0';
+        $_POST['csrf'] = '0';
+        $this->assertTrue(Csrf::check());
+    }
 }

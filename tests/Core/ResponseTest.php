@@ -72,4 +72,16 @@ final class ResponseTest extends TestCase
         $this->assertSame('<p>Hello DataLab</p>', $output);
         $this->assertSame(418, http_response_code());
     }
+
+    public function testRedirectPreservesQueryStringAndChainsWithHeader(): void
+    {
+        $response = Response::redirect('/verify?token=abc#done')
+            ->withHeader('Cache-Control', 'no-store');
+
+        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame([
+            'Location'      => '/verify?token=abc#done',
+            'Cache-Control' => 'no-store',
+        ], $response->getHeaders());
+    }
 }

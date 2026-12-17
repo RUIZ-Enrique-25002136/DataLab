@@ -150,4 +150,21 @@ final class RequestTest extends TestCase
         $this->assertFalse($request->get('false_post'));
         $this->assertSame('default_val', $request->get('nonexistent', 'default_val'));
     }
+
+    public function testCreateFromGlobalsSnapshotsSuperglobalsAndNullPostFallsBackToDefault(): void
+    {
+        $_GET = ['a' => '1'];
+        $_POST = ['b' => '2', 'nullable' => null];
+        $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => 'https://example.com/members/?a=1'];
+
+        $request = Request::createFromGlobals();
+        $_GET['a'] = 'mutated';
+        $_POST['b'] = 'mutated';
+        $_SERVER['REQUEST_URI'] = '/mutated';
+
+        $this->assertSame('1', $request->get('a'));
+        $this->assertSame('2', $request->get('b'));
+        $this->assertSame('/members', $request->getPath());
+        $this->assertSame('fallback', $request->get('nullable', 'fallback'));
+    }
 }

@@ -187,4 +187,44 @@ final class TokenAndAuthSecurityTest extends TestCase
         $this->assertSame(302, $response->getStatusCode());
         $this->assertNull($this->repo->findById($adminId));
     }
+
+    public function testPasswordLengthUsesByteCountStrlenAndBcryptTruncatesAt72Bytes(): void
+    {
+        // 4 caractères accentués = 8 octets UTF-8 -> passe strlen() >= 8
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+        $fourAccentChars = 'éééé';
+        $this->assertSame(4, mb_strlen($fourAccentChars, 'UTF-8'));
+        $this->assertSame(8, strlen($fourAccentChars));
+
+        $authCtrl = new AuthController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/register']));
+        $resp = $authCtrl->register(new Request([], [
+            'csrf'         => $csrf,
+            'email'        => 'utf8pwd@example.com',
+            'login'        => 'utf8_user',
+            'password'     => $fourAccentChars,
+            'confirmation' => $fourAccentChars,
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
+        $this->assertStringContainsString('Inscription réussie.', $resp->getContent());
+
+        // Bcrypt tronque silencieusement au-delà de 72 octets
+        $prefix72 = str_repeat('A', 72);
+        $this->repo->create('long@example.com', 'long_user', $prefix72 . '1', 'tok_long');
+        $longUser = $this->repo->findByEmail('long@example.com');
+        $this->assertNotNull($longUser);
+        $this->assertTrue($longUser->verifyPassword($prefix72 . '2'));
+    }
+
+    public function testUnverifiedAdminWithActiveSessionCanAccessAdminRolePage(): void
+    {
+        // Documente qu'AdminController::adminRole() ne vérifie pas $admin->verified
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'unvadmin@example.com', 'unv_admin', 'Pass1234', verified: false, role: 3);
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'unvadmin@example.com'];
+
+        $adminCtrl = new AdminController($this->repo, DatabaseTestHelper::createView(['currentPath' => '/adminRole']));
+        $resp = $adminCtrl->adminRole(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/adminRole']));
+
+        $this->assertSame(200, $resp->getStatusCode());
+        $this->assertStringContainsString('0 membre inscrit.', $resp->getContent());
+    }
 }

@@ -65,4 +65,14 @@ final class SqlSchemaTest extends TestCase
             $this->assertArrayHasKey($key, $parsed, "Clé manquante dans .env.example : {$key}");
         }
     }
+
+    public function testInitDbScriptChecksPdoMysqlAndReferencesSchemaSql(): void
+    {
+        $path = dirname(__DIR__, 2) . '/sql/init_db.php';
+        $this->assertFileExists($path);
+        $content = file_get_contents($path);
+        $this->assertIsString($content);
+        $this->assertStringContainsString("extension_loaded('pdo_mysql')", $content);
+        $this->assertStringContainsString('/schema.sql', $content);
+    }
 }

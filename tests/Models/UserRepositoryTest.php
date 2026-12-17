@@ -248,8 +248,20 @@ final class UserRepositoryTest extends TestCase
         // Documente le fait que prepare() est appelé hors du bloc try/catch dans UserRepository
         $brokenRepo = new UserRepository(DatabaseTestHelper::createBrokenPdo());
 
-        $this->expectException(PDOException::class);
-        $brokenRepo->create('a@b.com', 'alice', 'Password123', 'tok');
+        foreach ([
+            fn() => $brokenRepo->create('a@b.com', 'alice', 'Password123', 'tok'),
+            fn() => $brokenRepo->updateLogin(1, 'alice'),
+            fn() => $brokenRepo->updateRole(1, 2),
+            fn() => $brokenRepo->updatePassword(1, 'Password123'),
+        ] as $call) {
+            $thrown = false;
+            try {
+                $call();
+            } catch (PDOException) {
+                $thrown = true;
+            }
+            $this->assertTrue($thrown);
+        }
     }
 
     public function testUpdateMethodsReturnTrueEvenWhenTargetIdDoesNotExist(): void
@@ -302,5 +314,27 @@ final class UserRepositoryTest extends TestCase
         $this->assertSame('safe@example.com', $user->email);
         $this->assertTrue($user->verifyPassword('SafePass123'));
         $this->assertSame(1, $this->repo->countMembers());
+    }
+
+    public function testLoginExistsReturnsFalseForEmptyStringWhenOnlyNullLoginsExist(): void
+    {
+        DatabaseTestHelper::insertUser($this->pdo, 'legacy@example.com', null, 'Pass1234', verified: true);
+
+        $this->assertFalse($this->repo->loginExists(''));
+    }
+
+    public function testResetPasswordAndVerifyEmailDoNotGuardAgainstEmptyTokenString(): void
+    {
+        // Documente l'absence de garde `$token !== ''` dans UserRepository::resetPassword() et verifyEmail()
+        $id = DatabaseTestHelper::insertUser($this->pdo, 'empty@example.com', 'empty_tok', 'OldPass123', verified: false, verifyToken: '');
+
+        $this->assertTrue($this->repo->resetPassword('', 'NewPass123'));
+        $user = $this->repo->findById($id);
+        $this->assertNotNull($user);
+        $this->assertTrue($user->verifyPassword('NewPass123'));
+
+        $this->pdo->exec("UPDATE users SET verify_token = '' WHERE id = {$id}");
+        $this->assertTrue($this->repo->verifyEmail(''));
+        $this->assertTrue($this->repo->findById($id)?->verified);
     }
 }

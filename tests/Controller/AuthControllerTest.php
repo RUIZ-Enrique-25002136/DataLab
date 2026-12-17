@@ -349,4 +349,60 @@ final class AuthControllerTest extends TestCase
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
         $this->assertStringContainsString('Inscription réussie.', $r3->getContent());
     }
+
+    public function testLoginDoesNotTrimPasswordAndDoesNotRotateCsrfToken(): void
+    {
+        DatabaseTestHelper::insertUser($this->pdo, 'alice@example.com', 'alice', 'Secret1234', verified: true);
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $rSpaces = $this->makeController('/login')->login(new Request([], [
+            'csrf'     => $csrf,
+            'email'    => 'alice@example.com',
+            'password' => ' Secret1234 ',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
+        $this->assertStringContainsString('Email ou mot de passe incorrect.', $rSpaces->getContent());
+        $this->assertArrayNotHasKey('user', $_SESSION);
+
+        $rOk = $this->makeController('/login')->login(new Request([], [
+            'csrf'     => $csrf,
+            'email'    => 'alice@example.com',
+            'password' => 'Secret1234',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
+        $this->assertStringContainsString('Connexion réussie.', $rOk->getContent());
+        $this->assertSame($csrf, Csrf::token());
+    }
+
+    public function testVerifyRejectsEmptyTokenEvenWhenRowHasEmptyStringToken(): void
+    {
+        $id = DatabaseTestHelper::insertUser($this->pdo, 'emptyv@example.com', 'empty_v', 'Pass1234', verified: false, verifyToken: '');
+
+        $resp = $this->makeController('/verify')->verify(new Request(['token' => ''], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/verify?token=']));
+        $this->assertStringContainsString('Lien invalide', $resp->getContent());
+        $this->assertFalse($this->repo->findById($id)?->verified);
+    }
+
+    public function testRegisterWithTrailingSlashInSiteUrlProducesDoubleSlashLink(): void
+    {
+        $envFile = tempnam(sys_get_temp_dir(), 'datalab_slash_');
+        $this->assertIsString($envFile);
+        file_put_contents($envFile, "SITE_URL=https://datalab.test/\n");
+        Env::charger($envFile);
+        unlink($envFile);
+
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $this->makeController('/register')->register(new Request([], [
+            'csrf'         => $csrf,
+            'email'        => 'slash@example.com',
+            'login'        => 'slash_user',
+            'password'     => 'ValidPass123',
+            'confirmation' => 'ValidPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/register']));
+
+        $mail = MailSpy::last();
+        $this->assertNotNull($mail);
+        $this->assertStringContainsString('https://datalab.test//verify?token=', $mail['message']);
+    }
 }

@@ -307,4 +307,67 @@ final class PasswordControllerTest extends TestCase
         $this->assertStringContainsString('action="/reset-password"', $html);
         $this->assertStringContainsString('name="token" value="' . $token . '"', $html);
     }
+
+    public function testResetPostPropagatesPdoExceptionWhenTokenExistsFailsOutsideTryCatch(): void
+    {
+        // Documente le bug : PasswordController::reset() appelle tokenExists() ligne 99 hors du try/catch
+        $brokenRepo = new UserRepository(DatabaseTestHelper::createBrokenPdo());
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $this->expectException(PDOException::class);
+        $this->makeController($brokenRepo, '/reset-password')->reset(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => str_repeat('aa', 32),
+            'password'     => 'NewPass123',
+            'confirmation' => 'NewPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/reset-password']));
+    }
+
+    public function testResetDoesNotGuardAgainstEmptyTokenStringUnlikeVerify(): void
+    {
+        // Documente l'absence de garde `$token !== ''` dans PasswordController::reset()
+        $id = DatabaseTestHelper::insertUser($this->pdo, 'empty@example.com', 'empty_u', 'OldPass123', verifyToken: '');
+
+        $getHtml = $this->makeController(null, '/reset-password')->reset(
+            new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/reset-password'])
+        )->getContent();
+        $this->assertStringContainsString('action="/reset-password"', $getHtml);
+
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+        $postHtml = $this->makeController(null, '/reset-password')->reset(new Request([], [
+            'csrf'         => $csrf,
+            'token'        => '',
+            'password'     => 'NewPass123',
+            'confirmation' => 'NewPass123',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/reset-password']))->getContent();
+        $this->assertStringContainsString('Mot de passe réinitialisé', $postHtml);
+        $this->assertTrue($this->repo->findById($id)?->verifyPassword('NewPass123'));
+    }
+
+    public function testForgotShortCircuitsOnCsrfBeforeEmailValidationAndIgnoresMailFailure(): void
+    {
+        $_POST['csrf'] = 'wrong';
+        $rCsrf = $this->makeController()->forgot(new Request([], [
+            'csrf'  => 'wrong',
+            'email' => 'not-an-email',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/forgot-password']));
+        $this->assertStringContainsString('Session expirée, veuillez réessayer.', $rCsrf->getContent());
+        $this->assertStringNotContainsString('n&#039;est pas valide', $rCsrf->getContent());
+
+        DatabaseTestHelper::insertUser($this->pdo, 'alice@example.com', 'alice', 'OldPass123', verified: false, verifyToken: 'initial_tok');
+        MailSpy::$returnValue = false;
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $rMailFail = $this->makeController()->forgot(new Request([], [
+            'csrf'  => $csrf,
+            'email' => 'alice@example.com',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/forgot-password']));
+        $this->assertStringContainsString('Si cet email existe', $rMailFail->getContent());
+        $this->assertCount(1, MailSpy::$sent);
+        // Le jeton de vérification initial d'un compte non vérifié est écrasé
+        $this->assertFalse($this->repo->tokenExists('initial_tok'));
+    }
 }
