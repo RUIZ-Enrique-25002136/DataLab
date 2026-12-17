@@ -91,7 +91,7 @@ class AuthController
     }
 
     /**
-     * Affiche le formulaire d'inscription (GET /register).
+     * Redirige vers /login : l'inscription publique est désactivée (GET /register)
      */
     public function registerForm(Request $request): Response
     {
@@ -99,8 +99,7 @@ class AuthController
     }
 
     /**
-     * Traite le formulaire d'inscription (POST /register) : crée le compte
-     * et envoie le lien de confirmation par mail.
+     * Redirige vers /login : l'inscription publique est désactivée (POST /register)
      */
     public function register(Request $request): Response
     {

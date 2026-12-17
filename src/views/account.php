@@ -65,7 +65,7 @@ use App\Core\Csrf;
         <section class="account-section">
             <h2>Administration</h2>
             <p><a href="/adminRole" class="btn btn-secondary">Gérer les rôles des membres</a></p>
-            <a href="/admin/users/new" class="btn btn-primary">Créer un compte</a>
+            <p><a href="/admin/users/new" class="btn btn-primary">Créer un compte</a></p>
         </section>
     <?php endif; ?>
 

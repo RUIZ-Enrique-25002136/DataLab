@@ -220,10 +220,11 @@ final class UserRepository
             return null;
         }
 
+        $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
         $stmt = $this->pdo->prepare(
-            'SELECT * FROM users WHERE activation_token = :token AND verified = FALSE AND (activation_expires_at IS NULL OR activation_expires_at > NOW()) LIMIT 1'
+            'SELECT * FROM users WHERE activation_token = :token AND verified = FALSE AND activation_expires_at IS NOT NULL AND activation_expires_at > :now LIMIT 1'
         );
-        $stmt->execute(['token' => $tokenHash]);
+        $stmt->execute(['token' => $tokenHash, 'now' => $now]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return null;
@@ -249,13 +250,15 @@ final class UserRepository
         $passwordHash = password_hash($plainPassword, PASSWORD_DEFAULT);
 
         try {
+            $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
             $stmt = $this->pdo->prepare(
-                'UPDATE users SET login = :login, password = :password, verified = TRUE, activation_token = NULL, activation_expires_at = NULL WHERE activation_token = :token AND verified = FALSE AND (activation_expires_at IS NULL OR activation_expires_at > NOW())'
+                'UPDATE users SET login = :login, password = :password, verified = TRUE, activation_token = NULL, activation_expires_at = NULL WHERE activation_token = :token AND verified = FALSE AND activation_expires_at IS NOT NULL AND activation_expires_at > :now'
             );
             $stmt->execute([
                 'login'    => $login,
                 'password' => $passwordHash,
                 'token'    => $tokenHash,
+                'now'      => $now,
             ]);
             return $stmt->rowCount() > 0;
         } catch (PDOException $e) {
