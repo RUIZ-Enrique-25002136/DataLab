@@ -57,6 +57,7 @@ if ($account->role == 3) {
     $children[] = new Card([
             new Head('Administration', 2),
             new Paragraph([new Link('Gérer les rôles des membres', '/adminRole', 'btn btn-secondary')]),
+            new Paragraph([new Link('Créer un compte', '/admin/users/new', 'btn btn-primary')]),
     ], 'account-section');
 }
 

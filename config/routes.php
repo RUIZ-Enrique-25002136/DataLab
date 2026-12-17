@@ -12,7 +12,7 @@ return [
     ['GET',  '/legal-notice', [HomeController::class, 'legalNotice'], 'Mentions légales', true],
     ['GET',  '/login', [AuthController::class, 'loginForm'], 'Connexion', true],
     ['POST', '/login', [AuthController::class, 'login']],
-    ['GET',  '/register', [AuthController::class, 'registerForm'], 'Inscription', true],
+    ['GET',  '/register', [AuthController::class, 'registerForm'], 'Inscription', false],
     ['POST', '/register', [AuthController::class, 'register']],
     ['GET',  '/logout', [AuthController::class, 'logout']],
     ['POST',  '/logout', [AuthController::class, 'logout']],
@@ -29,4 +29,9 @@ return [
     ['GET',  '/sitemap', [HomeController::class, 'sitemap'], 'Plan du site', true],
     ['GET',  '/adminRole', [AdminController::class, 'adminRole'], 'Admin role', false],
     ['POST', '/adminRole', [AdminController::class, 'adminRole']],
+    ['POST', '/admin/users/new', [AdminController::class, 'createUser']],
+    ['GET', '/admin/users/new', [AdminController::class, 'createUser'], 'Créer un compte', false],
+    ['POST', '/admin/users/resend', [AdminController::class, 'resendInvitation']],
+    ['GET', '/activate', [AuthController::class, 'activate'], 'Activation du compte', false],
+    ['POST', '/activate', [AuthController::class, 'activate']],
 ];

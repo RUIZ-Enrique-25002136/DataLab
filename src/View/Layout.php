@@ -62,8 +62,7 @@ final class Layout extends Component
 
         if ($this->user === null) {
             $links = $this->link('/', 'Accueil', 'nav-item', $current)
-                . $this->link('/login', 'Connexion', 'nav-item', $current)
-                . $this->link('/register', 'Inscription', 'btn-register', $current);
+                . $this->link('/login', 'Connexion', 'nav-item', $current);
         } else {
             $links = $this->link('/', 'Accueil', 'nav-item', $current)
                 . '<span class="user-badge">' . $this->e($this->user['email']) . '</span>'
