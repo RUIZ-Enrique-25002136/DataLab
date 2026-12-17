@@ -2,10 +2,12 @@
 
 namespace App\View;
 
+use App\Models\User;
+
 final class Layout extends Component
 {
     /**
-     * @param array{id?: int, email: string}|null $user
+     * @param array{id?: int, email: string, role?: int}|null $user
      * @param array<Component|string> $children
      */
     public function __construct(
@@ -20,6 +22,7 @@ final class Layout extends Component
     {
         $title = $this->e($this->title);
         $nav = $this->renderNav();
+        $roleSwitcher = $this->renderRoleSwitcher();
         $content = $this->renderAll($this->children);
 
         return <<<HTML
@@ -37,6 +40,7 @@ final class Layout extends Component
                 <div class="nav-container">
                     <a href="/" class="brand">SAE S3</a>
                     {$nav}
+                    {$roleSwitcher}
                 </div>
             </header>
             <main class="main-content">
@@ -54,6 +58,39 @@ final class Layout extends Component
             </html>
 
             HTML;
+    }
+
+    private function renderRoleSwitcher(): string
+    {
+        if ($this->user === null) {
+            return '';
+        }
+
+        $realRole = (int) ($_SESSION['user_role'] ?? $this->user['role'] ?? User::ROLE_STUDENT);
+        $allowedViews = User::allowedViewsFor($realRole);
+
+        if (count($allowedViews) <= 1) {
+            return '';
+        }
+
+        $activeRole = (int) ($_SESSION['active_role'] ?? $realRole);
+        $forms = '';
+
+        foreach ($allowedViews as $roleId) {
+            $label = $this->e(User::ROLES[$roleId] ?? (string) $roleId);
+            $activeClass = $roleId === $activeRole ? ' is-active' : '';
+
+            $forms .= '<form method="post" action="/switch-role" class="role-switch-form">'
+                . '<button type="submit" name="role" value="' . $roleId . '" class="btn btn-secondary' . $activeClass . '">'
+                . $label
+                . '</button>'
+                . '</form>';
+        }
+
+        return '<div class="role-switcher">'
+            . '<span class="role-switcher-label">Vue :</span>'
+            . $forms
+            . '</div>';
     }
 
     private function renderNav(): string
