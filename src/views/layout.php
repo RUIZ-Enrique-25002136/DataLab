@@ -7,7 +7,6 @@
 * @var array|null $user        Utilisateur connecté (id, email) ou null
 * @var string $description Description de la page
 */
-
 use App\View\Layout;
 
 return new Layout($title, $user, [$content], $currentPath);

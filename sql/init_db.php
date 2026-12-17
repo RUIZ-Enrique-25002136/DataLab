@@ -71,10 +71,34 @@ try {
     }
 
     $sql = file_get_contents($schemaFile);
+    if ($sql === false) {
+        echo "❌ Erreur : Impossible de lire le fichier sql/schema.sql." . PHP_EOL;
+        exit(1);
+    }
     $pdo->exec($sql);
     echo "✅ Schéma 'sql/schema.sql' importé avec succès." . PHP_EOL;
+
+    $migrationsDir = __DIR__ . '/migrations';
+    if (is_dir($migrationsDir)) {
+        $migrationFiles = glob($migrationsDir . '/*.sql');
+        if ($migrationFiles !== false) {
+            sort($migrationFiles);
+            foreach ($migrationFiles as $migrationFile) {
+                $migrationSql = file_get_contents($migrationFile);
+                if ($migrationSql === false) {
+                    echo "❌ Erreur : Impossible de lire la migration '" . basename($migrationFile) . "'." . PHP_EOL;
+                    exit(1);
+                }
+                if (trim($migrationSql) === '') {
+                    continue;
+                }
+                $pdo->exec($migrationSql);
+                echo "✅ Migration 'sql/migrations/" . basename($migrationFile) . "' appliquée avec succès." . PHP_EOL;
+            }
+        }
+    }
 } catch (PDOException $e) {
-    echo "❌ Erreur lors de l'exécution du schéma SQL : " . $e->getMessage() . PHP_EOL;
+    echo "❌ Erreur lors de l'exécution du schéma ou des migrations SQL : " . $e->getMessage() . PHP_EOL;
     exit(1);
 }
 
