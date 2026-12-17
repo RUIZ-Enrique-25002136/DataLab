@@ -109,6 +109,11 @@ final class RoutingIntegrationTest extends TestCase
             'DELETE /admin/users/new'  => ['DELETE', '/admin/users/new', 'POST, GET'],
             'GET /admin/users/resend'  => ['GET', '/admin/users/resend', 'POST'],
             'PUT /activate'            => ['PUT', '/activate', 'GET, POST'],
+            'HEAD /'                   => ['HEAD', '/', 'GET'],
+            'DELETE /logout'           => ['DELETE', '/logout', 'GET, POST'],
+            'PUT /forgot-password'     => ['PUT', '/forgot-password', 'GET, POST'],
+            'PATCH /reset-password'    => ['PATCH', '/reset-password', 'GET, POST'],
+            'DELETE /account'          => ['DELETE', '/account', 'GET, POST'],
         ];
     }
 

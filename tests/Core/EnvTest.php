@@ -164,4 +164,15 @@ final class EnvTest extends TestCase
         $this->assertSame('second', Env::get('DUP_KEY'));
         $this->assertSame('Été à Aix-Marseille', Env::get('UTF8_VAL'));
     }
+
+    public function testFlattensIniSectionsAndReturnsNullForMissingKeyAfterLoad(): void
+    {
+        $file = $this->createTempEnv("[database]\nDB_HOST=10.0.0.1\n[app]\nSITE_URL=https://datalab.test\n");
+
+        Env::charger($file);
+
+        $this->assertSame('10.0.0.1', Env::get('DB_HOST'));
+        $this->assertSame('https://datalab.test', Env::get('SITE_URL'));
+        $this->assertNull(Env::get('database'));
+    }
 }

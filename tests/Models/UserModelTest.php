@@ -124,6 +124,10 @@ final class UserModelTest extends TestCase
         $corrupted = new User(2, 'bad@example.com', 'not-a-valid-hash', true);
         $this->assertFalse($corrupted->verifyPassword('anything'));
         $this->assertFalse($corrupted->verifyPassword('not-a-valid-hash'));
+
+        $emptyHash = new User(3, 'empty@example.com', '', true);
+        $this->assertFalse($emptyHash->verifyPassword(''));
+        $this->assertFalse($emptyHash->verifyPassword('anything'));
     }
 
     public function testRoleConstantsAndRolesMap(): void

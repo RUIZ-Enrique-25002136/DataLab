@@ -537,4 +537,22 @@ final class AuthControllerTest extends TestCase
         $this->assertStringContainsString('Lien invalide', $resp->getContent());
         $this->assertFalse($this->repo->findById($id)?->verified);
     }
+
+    public function testLoginDoesNotLowercaseEmailBeforeRepositoryLookup(): void
+    {
+        // Contrairement à AdminController::createUser(), AuthController::login() ne normalise pas en minuscules
+        DatabaseTestHelper::insertUser($this->pdo, 'alice@example.com', 'alice_case', 'Secret1234', verified: true);
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        $resp = $this->makeController('/login')->login(new Request([], [
+            'csrf'     => $csrf,
+            'email'    => 'ALICE@EXAMPLE.COM',
+            'password' => 'Secret1234',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
+
+        // Sous SQLite (comparaison binaire par défaut), l'email en majuscules ne correspond pas
+        $this->assertStringContainsString('Email ou mot de passe incorrect.', $resp->getContent());
+        $this->assertArrayNotHasKey('user', $_SESSION);
+    }
 }

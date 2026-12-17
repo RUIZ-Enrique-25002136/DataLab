@@ -409,4 +409,27 @@ final class AccountControllerTest extends TestCase
         $this->assertStringContainsString('Votre mot de passe a été modifié.', $rOk->getContent());
         $this->assertSame([], SessionSpy::$regenerated);
     }
+
+    public function testDeletePropagatesPdoExceptionWithoutClearingSession(): void
+    {
+        $id = DatabaseTestHelper::insertUser($this->pdo, 'delerr@example.com', 'del_err', 'DeleteMe123');
+        $this->pdo->exec("CREATE TRIGGER block_user_del BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'delete failed'); END;");
+        $this->loginAs($id, 'delerr@example.com');
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        try {
+            $this->makeController()->delete(new Request([], [
+                'csrf'     => $csrf,
+                'password' => 'DeleteMe123',
+            ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/account/delete']));
+            $this->fail('PDOException attendue lors de l\'échec de suppression.');
+        } catch (PDOException $e) {
+            $this->assertStringContainsString('delete failed', $e->getMessage());
+        }
+
+        $this->assertNotNull($this->repo->findById($id));
+        $this->assertSame($id, $_SESSION['user']['id'] ?? null);
+        $this->assertSame(0, SessionSpy::$destroyed);
+    }
 }
