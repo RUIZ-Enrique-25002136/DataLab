@@ -45,7 +45,19 @@ final class UserRepository
         }
         return $this->hydrate($row);
     }
-
+    /**
+     * Renvoie tous les élèves vérifiés, triés par login puis par email.
+     *
+     * @return User[]
+     */
+    public function findAllStudents(): array
+    {
+        $query = $this->pdo->query(
+            'SELECT * FROM `users` WHERE `role` = 1 AND `verified` = TRUE ORDER BY `login`, `email`');
+        return array_map(
+            fn(array $row) => $this->hydrate($row),
+            $query->fetchAll(PDO::FETCH_ASSOC));
+    }
     /**
      * Renvoie une page de la liste des membres vérifiés, du plus récent au plus ancien.
      *
@@ -55,7 +67,7 @@ final class UserRepository
      */
     public function findPage(int $limit, int $offset): array
     {
-        $query = $this->pdo->prepare('SELECT * FROM `users` WHERE `verified` = TRUE ORDER BY `created_at` DESC, `id` DESC LIMIT :limit OFFSET :offset');
+        $query = $this->pdo->prepare('SELECT * FROM `users` WHERE verified = TRUE ORDER BY `created_at` DESC, `id` DESC LIMIT :limit OFFSET :offset');
         $query->bindValue('limit', $limit, PDO::PARAM_INT);
         $query->bindValue('offset', $offset, PDO::PARAM_INT);
         $query->execute();
