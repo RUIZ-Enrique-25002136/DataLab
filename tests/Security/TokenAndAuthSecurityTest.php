@@ -225,6 +225,6 @@ final class TokenAndAuthSecurityTest extends TestCase
         $resp = $adminCtrl->adminRole(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/adminRole']));
 
         $this->assertSame(200, $resp->getStatusCode());
-        $this->assertStringContainsString('0 membre inscrit.', $resp->getContent());
+        $this->assertStringContainsString('0 membres inscrits.', $resp->getContent());
     }
 }

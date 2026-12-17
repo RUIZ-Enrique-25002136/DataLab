@@ -17,6 +17,21 @@ use App\Core\Router;
 use App\Core\View;
 use App\Models\User;
 use App\Models\UserRepository;
+use App\View\Alert;
+use App\View\Button;
+use App\View\Card;
+use App\View\Component;
+use App\View\Form;
+use App\View\Head;
+use App\View\Input;
+use App\View\ItemList;
+use App\View\Layout;
+use App\View\Link;
+use App\View\Meta;
+use App\View\Paragraph;
+use App\View\Select;
+use App\View\Strong;
+use App\View\Tag;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -43,6 +58,21 @@ final class AutoloadTest extends TestCase
             'Controller\\AccountController' => [AccountController::class],
             'Controller\\MemberController'  => [MemberController::class],
             'Controller\\AdminController'   => [AdminController::class],
+            'View\\Alert'                   => [Alert::class],
+            'View\\Button'                  => [Button::class],
+            'View\\Card'                    => [Card::class],
+            'View\\Component'               => [Component::class],
+            'View\\Form'                    => [Form::class],
+            'View\\Head'                    => [Head::class],
+            'View\\Input'                   => [Input::class],
+            'View\\ItemList'                => [ItemList::class],
+            'View\\Layout'                  => [Layout::class],
+            'View\\Link'                    => [Link::class],
+            'View\\Meta'                    => [Meta::class],
+            'View\\Paragraph'               => [Paragraph::class],
+            'View\\Select'                  => [Select::class],
+            'View\\Strong'                  => [Strong::class],
+            'View\\Tag'                     => [Tag::class],
         ];
     }
 

@@ -114,4 +114,60 @@ final class UserModelTest extends TestCase
         $this->assertFalse($corrupted->verifyPassword('anything'));
         $this->assertFalse($corrupted->verifyPassword('not-a-valid-hash'));
     }
+
+    public function testRoleConstantsAndRolesMap(): void
+    {
+        $this->assertSame(1, User::ROLE_STUDENT);
+        $this->assertSame(2, User::ROLE_TEACHER);
+        $this->assertSame(3, User::ROLE_ADMIN);
+        $this->assertSame([
+            1 => 'Élève',
+            2 => 'Professeur',
+            3 => 'Admin',
+        ], User::ROLES);
+    }
+
+    /**
+     * @return array<string, array{int, ?string, string}>
+     */
+    public static function displayNameProvider(): array
+    {
+        return [
+            'normal login'       => [5, 'alice', 'alice'],
+            'null login'         => [42, null, 'Membre n°42'],
+            'zero id null login' => [0, null, 'Membre n°0'],
+            'empty string login' => [7, '', ''],
+            'zero string login'  => [8, '0', '0'],
+        ];
+    }
+
+    #[DataProvider('displayNameProvider')]
+    public function testDisplayNameReturnsLoginOrFallback(int $id, ?string $login, string $expected): void
+    {
+        $user = new User($id, 'u@example.com', 'hash', true, 1, $login);
+        $this->assertSame($expected, $user->displayName());
+    }
+
+    /**
+     * @return array<string, array{int, bool}>
+     */
+    public static function isAdminProvider(): array
+    {
+        return [
+            'negative'   => [-1, false],
+            'zero'       => [0, false],
+            'student'    => [User::ROLE_STUDENT, false],
+            'teacher'    => [User::ROLE_TEACHER, false],
+            'admin'      => [User::ROLE_ADMIN, true],
+            'above max'  => [4, false],
+            'large int'  => [999, false],
+        ];
+    }
+
+    #[DataProvider('isAdminProvider')]
+    public function testIsAdminChecksStrictEqualityWithRoleAdmin(int $role, bool $expected): void
+    {
+        $user = new User(1, 'u@example.com', 'hash', true, $role);
+        $this->assertSame($expected, $user->isAdmin());
+    }
 }

@@ -36,8 +36,9 @@ final class ViewTest extends TestCase
         $html = $response->getContent();
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('<!DOCTYPE html>', $html);
-        $this->assertStringContainsString('<title>Accueil - Datalab</title>', $html);
-        $this->assertStringContainsString('<meta name="description" content="Description de test">', $html);
+        // Régression PR #80 : Layout utilise le suffixe « SAE S3 » et ignore $description
+        $this->assertStringContainsString('<title>Accueil - SAE S3</title>', $html);
+        $this->assertStringNotContainsString('<meta name="description"', $html);
         $this->assertStringNotContainsString('noindex', $html);
         $this->assertStringContainsString('<h1>Bienvenue</h1>', $html);
     }
@@ -54,8 +55,9 @@ final class ViewTest extends TestCase
 
         $html = $response->getContent();
         $this->assertSame(404, $response->getStatusCode());
-        $this->assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $html);
-        $this->assertStringContainsString('404 - Page non trouvée', $html);
+        // Régression PR #80 : Layout n'émet plus noindex et 404.php n'a plus de <h1>
+        $this->assertStringNotContainsString('<meta name="robots"', $html);
+        $this->assertStringContainsString('La page <strong>/absent</strong> n&#039;existe pas', $html);
     }
 
     public function testPerRenderDataOverridesSharedVariables(): void
@@ -117,12 +119,12 @@ final class ViewTest extends TestCase
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
         $this->assertStringNotContainsString('" onmouseover="alert(2)', $html);
         $this->assertStringContainsString('&lt;script&gt;t&lt;/script&gt;', $html);
-        $this->assertStringContainsString('&quot; onmouseover=&quot;alert(2)', $html);
+        $this->assertStringContainsString('&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;@test.fr', $html);
     }
 
-    public function testPassingContentKeyInDataCurrentlyShadowsRenderedView(): void
+    public function testPassingContentKeyInDataDoesNotShadowComponentView(): void
     {
-        // Documente le comportement actuel de View::render() ($donnees + ['content' => $content])
+        // Depuis PR #80, home.php renvoie un Component (Layout) et contourne layout.php
         $view = new View($this->viewsDir, ['user' => null, 'currentPath' => '/']);
 
         $html = $view->render('home', [
@@ -130,8 +132,54 @@ final class ViewTest extends TestCase
             'content' => 'SHADOWED_MARKER',
         ])->getContent();
 
-        $this->assertStringContainsString('SHADOWED_MARKER', $html);
-        $this->assertStringNotContainsString('<h1>Bienvenue</h1>', $html);
+        $this->assertStringContainsString('<h1>Bienvenue</h1>', $html);
+        $this->assertStringNotContainsString('SHADOWED_MARKER', $html);
+    }
+
+    public function testLegacyStringViewFallsBackToLayoutAndIsShadowedByContentKey(): void
+    {
+        $tmpDir = sys_get_temp_dir() . '/datalab_view_legacy_' . uniqid();
+        mkdir($tmpDir, 0700, true);
+        file_put_contents($tmpDir . '/plain.php', '<?php echo "<b>RAW</b>";');
+        file_put_contents($tmpDir . '/layout.php', '<?php echo "WRAP[" . $content . "]";');
+
+        try {
+            $view = new View($tmpDir);
+            $this->assertSame('WRAP[<b>RAW</b>]', $view->render('plain')->getContent());
+            // Sur une vue chaîne, $donnees + ['content' => $resultat] écrase encore $resultat
+            $this->assertSame('WRAP[SHADOWED]', $view->render('plain', ['content' => 'SHADOWED'])->getContent());
+        } finally {
+            @unlink($tmpDir . '/plain.php');
+            @unlink($tmpDir . '/layout.php');
+            @rmdir($tmpDir);
+        }
+    }
+
+    public function testComponentViewDiscardsEchoedOutputAndLegacyViewIsEscapedByAppLayout(): void
+    {
+        $tmpDir = sys_get_temp_dir() . '/datalab_view_comp_' . uniqid();
+        mkdir($tmpDir, 0700, true);
+        file_put_contents($tmpDir . '/comp.php', '<?php echo "NOISE"; return new \\App\\View\\Strong("<em>OK</em>");');
+        file_put_contents($tmpDir . '/str.php', '<?php echo "<div>RAW_HTML</div>";');
+        copy($this->viewsDir . '/layout.php', $tmpDir . '/layout.php');
+
+        try {
+            $view = new View($tmpDir, ['user' => null, 'currentPath' => '/']);
+
+            $compHtml = $view->render('comp', [], 201)->getContent();
+            $this->assertSame('<strong>&lt;em&gt;OK&lt;/em&gt;</strong>', $compHtml);
+            $this->assertSame(201, $view->render('comp', [], 201)->getStatusCode());
+
+            // Régression PR #80 : src/views/layout.php passe [$content] à Layout, qui échappe le HTML brut
+            $strHtml = $view->render('str', ['title' => 'Legacy'])->getContent();
+            $this->assertStringContainsString('&lt;div&gt;RAW_HTML&lt;/div&gt;', $strHtml);
+            $this->assertStringNotContainsString('<div>RAW_HTML</div>', $strHtml);
+        } finally {
+            @unlink($tmpDir . '/comp.php');
+            @unlink($tmpDir . '/str.php');
+            @unlink($tmpDir . '/layout.php');
+            @rmdir($tmpDir);
+        }
     }
 
     public function testCaptureUsesExtrSkipToProtectInternalTemplatePathVariable(): void
@@ -183,6 +231,55 @@ final class ViewTest extends TestCase
             }
             @unlink($tmpDir . '/boom.php');
             @unlink($tmpDir . '/layout.php');
+            @rmdir($tmpDir);
+        }
+    }
+
+    public function testComponentRenderExceptionDoesNotLeakOutputBufferAndNonComponentReturnUsesEcho(): void
+    {
+        $tmpDir = sys_get_temp_dir() . '/datalab_view_audit_' . uniqid();
+        mkdir($tmpDir, 0700, true);
+        file_put_contents($tmpDir . '/scalar.php', '<?php echo "ECHOED"; return "RETURNED_IGNORED";');
+        file_put_contents($tmpDir . '/throw_render.php', '<?php return new class extends \\App\\View\\Component { public function render(): string { throw new RuntimeException("render-fail"); } };');
+        file_put_contents($tmpDir . '/layout.php', '<?php echo "[" . $content . "]";');
+
+        $levelBefore = ob_get_level();
+        try {
+            $view = new View($tmpDir);
+            $this->assertSame('[ECHOED]', $view->render('scalar')->getContent());
+
+            $caught = false;
+            try {
+                $view->render('throw_render');
+            } catch (RuntimeException $e) {
+                $caught = true;
+                $this->assertSame('render-fail', $e->getMessage());
+            }
+            $this->assertTrue($caught);
+            // ob_get_clean() a déjà été exécuté avant $resultat->render()
+            $this->assertSame($levelBefore, ob_get_level());
+        } finally {
+            while (ob_get_level() > $levelBefore) {
+                ob_end_clean();
+            }
+            @unlink($tmpDir . '/scalar.php');
+            @unlink($tmpDir . '/throw_render.php');
+            @unlink($tmpDir . '/layout.php');
+            @rmdir($tmpDir);
+        }
+    }
+
+    public function testComponentViewDoesNotRequireLayoutFileToExist(): void
+    {
+        $tmpDir = sys_get_temp_dir() . '/datalab_view_nolayout_' . uniqid();
+        mkdir($tmpDir, 0700, true);
+        file_put_contents($tmpDir . '/only.php', '<?php return new \\App\\View\\Strong("ok");');
+
+        try {
+            $view = new View($tmpDir);
+            $this->assertSame('<strong>ok</strong>', $view->render('only')->getContent());
+        } finally {
+            @unlink($tmpDir . '/only.php');
             @rmdir($tmpDir);
         }
     }

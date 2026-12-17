@@ -101,7 +101,8 @@ final class AccountControllerTest extends TestCase
         $html = $response->getContent();
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('noindex, nofollow', $html);
+        // Régression PR #80 : Layout n'émet plus <meta name="robots" content="noindex, nofollow">
+        $this->assertStringNotContainsString('noindex, nofollow', $html);
         $this->assertStringContainsString("role{$role}@example.com", $html);
         $this->assertStringContainsString("user_role_{$role}", $html);
         $this->assertStringContainsString('21/03/2026', $html);

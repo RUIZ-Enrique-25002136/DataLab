@@ -78,7 +78,7 @@ final class RouterTest extends TestCase
         $response = $router->dispatch($request);
 
         $this->assertSame(404, $response->getStatusCode());
-        $this->assertStringContainsString('404 - Page non trouvée', $response->getContent());
+        $this->assertStringContainsString('n&#039;existe pas', $response->getContent());
         $this->assertStringContainsString('Page introuvable', $response->getContent());
         $this->assertStringNotContainsString('<script>alert(1)</script>', $response->getContent());
         $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $response->getContent());
@@ -96,8 +96,8 @@ final class RouterTest extends TestCase
 
         $this->assertSame(405, $response->getStatusCode());
         $this->assertSame('GET', $response->getHeaders()['Allow'] ?? null);
-        $this->assertStringContainsString('405 - Méthode non autorisée', $response->getContent());
-        $this->assertStringContainsString('/only-get', $response->getContent());
+        $this->assertStringContainsString('existe, mais pas pour ce type de requête.', $response->getContent());
+        $this->assertStringContainsString('<strong>/only-get</strong>', $response->getContent());
     }
 
     public function testReturns405WithDeduplicatedMultipleAllowedMethods(): void

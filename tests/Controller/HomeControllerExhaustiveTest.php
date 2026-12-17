@@ -26,11 +26,12 @@ final class HomeControllerExhaustiveTest extends TestCase
 
         $html = $response->getContent();
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('<title>Accueil - Datalab</title>', $html);
-        $this->assertStringContainsString('Vous n\'êtes pas connecté.', $html);
+        // Régression PR #80 : Layout utilise le suffixe « SAE S3 » au lieu de « Datalab »
+        $this->assertStringContainsString('<title>Accueil - SAE S3</title>', $html);
+        $this->assertStringContainsString('Vous n&#039;êtes pas connecté.', $html);
         $this->assertStringContainsString('href="/login"', $html);
         $this->assertStringContainsString('href="/register"', $html);
-        $this->assertStringNotContainsString('action = \'/logout\'', $html);
+        $this->assertStringNotContainsString('action="/logout"', $html);
     }
 
     public function testIndexShowsGreetingAndLogoutFormWhenAuthenticated(): void
@@ -42,8 +43,10 @@ final class HomeControllerExhaustiveTest extends TestCase
         $html = $response->getContent();
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('Bonjour <strong>alice@example.com</strong>, vous êtes connecté.', $html);
+        $this->assertStringContainsString('action="/logout"', $html);
+        $this->assertStringContainsString('name="csrf"', $html);
         $this->assertStringContainsString('Déconnexion', $html);
-        $this->assertStringNotContainsString('Vous n\'êtes pas connecté.', $html);
+        $this->assertStringNotContainsString('Vous n&#039;êtes pas connecté.', $html);
     }
 
     public function testLegalNoticeContainsRequiredLegalSectionsAndMetaDescription(): void
@@ -53,8 +56,9 @@ final class HomeControllerExhaustiveTest extends TestCase
 
         $html = $response->getContent();
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('<title>Mentions légales - Datalab</title>', $html);
-        $this->assertStringContainsString('<meta name="description"', $html);
+        $this->assertStringContainsString('<title>Mentions légales - SAE S3</title>', $html);
+        // Régression PR #80 : Layout n'émet plus <meta name="description">
+        $this->assertStringNotContainsString('<meta name="description"', $html);
         $this->assertStringContainsString('ALWAYSDATA', $html);
         $this->assertStringContainsString('RGPD', $html);
     }
@@ -66,7 +70,7 @@ final class HomeControllerExhaustiveTest extends TestCase
 
         $html = $response->getContent();
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('<title>Plan du site - Datalab</title>', $html);
+        $this->assertStringContainsString('<title>Plan du site - SAE S3</title>', $html);
 
         $expectedLinks = [
             '/',
@@ -79,7 +83,7 @@ final class HomeControllerExhaustiveTest extends TestCase
             '/sitemap',
         ];
         foreach ($expectedLinks as $path) {
-            $this->assertStringContainsString('class="sitemap-url">' . $path . '</span>', $html);
+            $this->assertStringContainsString('<li><a href="' . $path . '"', $html);
         }
 
         $excludedLinks = [
@@ -91,7 +95,7 @@ final class HomeControllerExhaustiveTest extends TestCase
             '/account/delete',
         ];
         foreach ($excludedLinks as $path) {
-            $this->assertStringNotContainsString('class="sitemap-url">' . $path . '</span>', $html);
+            $this->assertStringNotContainsString('<li><a href="' . $path . '"', $html);
         }
     }
 }

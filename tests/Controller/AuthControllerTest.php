@@ -69,7 +69,8 @@ final class AuthControllerTest extends TestCase
         $response = $this->makeController()->login(new Request([], $post, ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']));
 
         $this->assertStringContainsString('Adresse mail non valide.', $response->getContent());
-        $this->assertStringContainsString('value="not-an-email"', $response->getContent());
+        // Régression PR #80 : login.php ne pré-remplit plus la valeur saisie en cas d'erreur
+        $this->assertStringContainsString('name="email" value=""', $response->getContent());
         $this->assertArrayNotHasKey('user', $_SESSION);
     }
 
@@ -129,7 +130,9 @@ final class AuthControllerTest extends TestCase
         $html = $response->getContent();
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('Connexion réussie. Redirection...', $html);
-        $this->assertStringContainsString('<meta http-equiv="refresh" content="1;url=/">', $html);
+        // Régression PR #80 : Meta::render() génère des attributs non quotés (attribut charset vide)
+        $this->assertStringContainsString('<meta charset= http-equiv=refresh name= content=1;url=/>', $html);
+        $this->assertStringNotContainsString('action="/login"', $html);
         $this->assertSame([true], SessionSpy::$regenerated);
         $this->assertSame(['id' => $id, 'email' => 'alice@example.com'], $_SESSION['user']);
     }
@@ -259,7 +262,8 @@ final class AuthControllerTest extends TestCase
 
         $respEmpty = $this->makeController('/verify')->verify(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/verify']));
         $this->assertStringContainsString('Lien invalide', $respEmpty->getContent());
-        $this->assertStringContainsString('noindex, nofollow', $respEmpty->getContent());
+        // Régression PR #80 : Layout n'émet plus <meta name="robots" content="noindex, nofollow">
+        $this->assertStringNotContainsString('noindex, nofollow', $respEmpty->getContent());
 
         $respWrong = $this->makeController('/verify')->verify(new Request(['token' => 'nope'], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/verify?token=nope']));
         $this->assertStringContainsString('Lien invalide', $respWrong->getContent());

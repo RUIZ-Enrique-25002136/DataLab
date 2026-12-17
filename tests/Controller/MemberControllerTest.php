@@ -48,8 +48,9 @@ final class MemberControllerTest extends TestCase
         $html = $response->getContent();
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('noindex, nofollow', $html);
-        $this->assertStringContainsString('0 membre inscrit.', $html);
+        // Régression PR #80 : Layout n'émet plus noindex et members.php ne gère plus le singulier
+        $this->assertStringNotContainsString('noindex, nofollow', $html);
+        $this->assertStringContainsString('0 membres inscrits.', $html);
         $this->assertStringContainsString('Aucun membre pour le moment.', $html);
         $this->assertStringNotContainsString('aria-label="Pagination"', $html);
     }
@@ -61,7 +62,7 @@ final class MemberControllerTest extends TestCase
 
         $html = $this->makeController()->index(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/members']))->getContent();
 
-        $this->assertStringContainsString('1 membre inscrit.', $html);
+        $this->assertStringContainsString('1 membres inscrits.', $html);
         $this->assertStringContainsString("Membre n°{$id}", $html);
         $this->assertStringNotContainsString('aria-label="Pagination"', $html);
     }

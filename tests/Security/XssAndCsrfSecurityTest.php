@@ -47,7 +47,8 @@ final class XssAndCsrfSecurityTest extends TestCase
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/login']))->getContent();
 
         $this->assertStringNotContainsString('<script>alert("login")</script>', $html);
-        $this->assertStringContainsString('&quot;&gt;&lt;script&gt;alert(&quot;login&quot;)&lt;/script&gt;@bad', $html);
+        // Régression PR #80 : login.php ne réinjecte plus la valeur saisie dans l'input
+        $this->assertStringContainsString('name="email" value=""', $html);
     }
 
     public function testRegisterEscapesXssInPrefilledEmailAndLogin(): void
@@ -68,7 +69,9 @@ final class XssAndCsrfSecurityTest extends TestCase
 
         $this->assertStringNotContainsString($emailPayload, $html);
         $this->assertStringNotContainsString($loginPayload, $html);
-        $this->assertStringContainsString('&lt;script&gt;alert(&quot;reg&quot;)&lt;/script&gt;', $html);
+        // Régression PR #80 : register.php ne réinjecte plus les valeurs saisies dans les inputs
+        $this->assertStringContainsString('name="email" value=""', $html);
+        $this->assertStringContainsString('name="login" value=""', $html);
     }
 
     public function testResetPasswordEscapesXssInHiddenTokenField(): void

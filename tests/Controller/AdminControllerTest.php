@@ -95,7 +95,8 @@ final class AdminControllerTest extends TestCase
         $html1 = $r1->getContent();
 
         $this->assertSame(200, $r1->getStatusCode());
-        $this->assertStringContainsString('noindex, nofollow', $html1);
+        // Régression PR #80 : Layout n'émet plus <meta name="robots" content="noindex, nofollow">
+        $this->assertStringNotContainsString('noindex, nofollow', $html1);
         $this->assertStringContainsString('Gestion des rôles', $html1);
         $this->assertStringContainsString('12 membres inscrits.', $html1);
         $this->assertStringContainsString('Page 1 sur 2', $html1);
@@ -293,5 +294,54 @@ final class AdminControllerTest extends TestCase
         ));
         $this->assertSame(200, $rArr->getStatusCode());
         $this->assertStringContainsString('Données invalides.', $rArr->getContent());
+    }
+
+    public function testAdminPostChecksCsrfBeforeValidatingPayload(): void
+    {
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@example.com', 'admin', 'Pass1234', verified: true, role: 3);
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@example.com'];
+        $_POST['csrf'] = 'wrong';
+
+        $response = $this->makeController()->adminRole(new Request([], [
+            'csrf'    => 'wrong',
+            'user_id' => 'invalid',
+            'role'    => '999',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/adminRole']));
+
+        $html = $response->getContent();
+        $this->assertStringContainsString('Session expirée, veuillez réessayer.', $html);
+        $this->assertStringNotContainsString('Données invalides.', $html);
+    }
+
+    public function testAdminRejectsLeadingZeroRoleAcceptsTrimmedIntAndHandlesNonArraySession(): void
+    {
+        $_SESSION['user'] = 'not-an-array';
+        $rScalar = $this->makeController()->adminRole(new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/adminRole']));
+        $this->assertSame(302, $rScalar->getStatusCode());
+        $this->assertSame('/login', $rScalar->getHeaders()['Location'] ?? null);
+
+        $adminId = DatabaseTestHelper::insertUser($this->pdo, 'admin@example.com', 'admin', 'Pass1234', verified: true, role: 3);
+        $targetId = DatabaseTestHelper::insertUser($this->pdo, 'target@example.com', 'target_u', 'Pass1234', verified: true, role: 1);
+        $_SESSION['user'] = ['id' => $adminId, 'email' => 'admin@example.com'];
+        $csrf = Csrf::token();
+        $_POST['csrf'] = $csrf;
+
+        // filter_var('02', FILTER_VALIDATE_INT) renvoie false (format octal rejeté)
+        $rOctal = $this->makeController()->adminRole(new Request([], [
+            'csrf'    => $csrf,
+            'user_id' => (string) $targetId,
+            'role'    => '02',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/adminRole']));
+        $this->assertStringContainsString('Données invalides.', $rOctal->getContent());
+        $this->assertSame(1, $this->repo->findById($targetId)?->role);
+
+        // filter_var(' 2 ', FILTER_VALIDATE_INT) accepte les espaces périphériques
+        $rTrim = $this->makeController()->adminRole(new Request([], [
+            'csrf'    => $csrf,
+            'user_id' => ' ' . $targetId . ' ',
+            'role'    => ' 2 ',
+        ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/adminRole']));
+        $this->assertStringContainsString('Le rôle a été mis à jour.', $rTrim->getContent());
+        $this->assertSame(2, $this->repo->findById($targetId)?->role);
     }
 }

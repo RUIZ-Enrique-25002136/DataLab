@@ -337,4 +337,87 @@ final class UserRepositoryTest extends TestCase
         $this->assertTrue($this->repo->verifyEmail(''));
         $this->assertTrue($this->repo->findById($id)?->verified);
     }
+
+    public function testPaginateMembersOnEmptyAndPopulatedTableWithClamping(): void
+    {
+        // Table vide
+        $empty = $this->repo->paginateMembers(1);
+        $this->assertSame([], $empty['members']);
+        $this->assertSame(1, $empty['page']);
+        $this->assertSame(1, $empty['pages']);
+        $this->assertSame(0, $empty['total']);
+
+        // Pages hors bornes sur table vide
+        $this->assertSame(1, $this->repo->paginateMembers(0)['page']);
+        $this->assertSame(1, $this->repo->paginateMembers(-5)['page']);
+        $this->assertSame(1, $this->repo->paginateMembers(99)['page']);
+
+        // 5 membres vérifiés + 2 non vérifiés
+        $ids = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $ids[$i] = DatabaseTestHelper::insertUser(
+                $this->pdo,
+                "p{$i}@example.com",
+                "pag_{$i}",
+                'Pass1234',
+                verified: true,
+                createdAt: "2026-01-0{$i} 10:00:00"
+            );
+        }
+        DatabaseTestHelper::insertUser($this->pdo, 'unv1@example.com', 'unv_p1', 'Pass1234', verified: false);
+        DatabaseTestHelper::insertUser($this->pdo, 'unv2@example.com', 'unv_p2', 'Pass1234', verified: false);
+
+        // perPage = 2 -> 3 pages (2, 2, 1)
+        $p1 = $this->repo->paginateMembers(1, 2);
+        $this->assertSame(1, $p1['page']);
+        $this->assertSame(3, $p1['pages']);
+        $this->assertSame(5, $p1['total']);
+        $this->assertSame([$ids[5], $ids[4]], array_map(fn(User $u) => $u->id, $p1['members']));
+
+        $p3 = $this->repo->paginateMembers(3, 2);
+        $this->assertSame(3, $p3['page']);
+        $this->assertSame([$ids[1]], array_map(fn(User $u) => $u->id, $p3['members']));
+
+        // Clamping page <= 0 et page > pages
+        $this->assertSame(1, $this->repo->paginateMembers(0, 2)['page']);
+        $this->assertSame(1, $this->repo->paginateMembers(-10, 2)['page']);
+        $clampedHigh = $this->repo->paginateMembers(100, 2);
+        $this->assertSame(3, $clampedHigh['page']);
+        $this->assertCount(1, $clampedHigh['members']);
+
+        // Multiple exact : 5 membres, perPage = 5 -> 1 page
+        $exact = $this->repo->paginateMembers(1, 5);
+        $this->assertSame(1, $exact['pages']);
+        $this->assertCount(5, $exact['members']);
+
+        // perPage par défaut (10)
+        $default = $this->repo->paginateMembers(1);
+        $this->assertSame(1, $default['pages']);
+        $this->assertCount(5, $default['members']);
+    }
+
+    public function testPaginateMembersThrowsDivisionByZeroWhenPerPageIsZero(): void
+    {
+        // Documente l'absence de garde sur $perPage <= 0 dans UserRepository::paginateMembers()
+        $this->expectException(DivisionByZeroError::class);
+        $this->repo->paginateMembers(1, 0);
+    }
+
+    public function testPaginateMembersWithPerPageOneAndNegativePerPageOnSqlite(): void
+    {
+        DatabaseTestHelper::insertUser($this->pdo, 'a@example.com', 'aaa', 'Pass1234', verified: true, createdAt: '2026-01-01 10:00:00');
+        DatabaseTestHelper::insertUser($this->pdo, 'b@example.com', 'bbb', 'Pass1234', verified: true, createdAt: '2026-01-02 10:00:00');
+
+        $onePerPage = $this->repo->paginateMembers(2, 1);
+        $this->assertSame(2, $onePerPage['page']);
+        $this->assertSame(2, $onePerPage['pages']);
+        $this->assertSame(2, $onePerPage['total']);
+        $this->assertCount(1, $onePerPage['members']);
+        $this->assertSame('aaa', $onePerPage['members'][0]->login);
+
+        // Sous SQLite, LIMIT négatif renvoie toutes les lignes (absence de garde $perPage < 1)
+        $neg = $this->repo->paginateMembers(1, -2);
+        $this->assertSame(1, $neg['pages']);
+        $this->assertCount(2, $neg['members']);
+    }
 }

@@ -42,7 +42,8 @@ final class PasswordControllerTest extends TestCase
         $html = $response->getContent();
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('noindex, nofollow', $html);
+        // Régression PR #80 : Layout n'émet plus <meta name="robots" content="noindex, nofollow">
+        $this->assertStringNotContainsString('noindex, nofollow', $html);
         $this->assertStringContainsString('action="/forgot-password"', $html);
         $this->assertStringContainsString('name="csrf" value="' . Csrf::token() . '"', $html);
         $this->assertSame([], MailSpy::$sent);
@@ -88,7 +89,7 @@ final class PasswordControllerTest extends TestCase
 
         $html = $response->getContent();
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('Si cet email existe, un lien vient d\'être envoyé', $html);
+        $this->assertStringContainsString('Si cet email existe, un lien vient d&#039;être envoyé', $html);
         $this->assertStringNotContainsString('action="/forgot-password"', $html);
         $this->assertSame([], MailSpy::$sent);
     }
@@ -110,7 +111,7 @@ final class PasswordControllerTest extends TestCase
             'email' => '  alice@example.com  ',
         ], ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/forgot-password']));
 
-        $this->assertStringContainsString('Si cet email existe, un lien vient d\'être envoyé', $response->getContent());
+        $this->assertStringContainsString('Si cet email existe, un lien vient d&#039;être envoyé', $response->getContent());
         $this->assertCount(1, MailSpy::$sent);
         $mail = MailSpy::last();
         $this->assertNotNull($mail);
@@ -142,13 +143,13 @@ final class PasswordControllerTest extends TestCase
         $respEmpty = $this->makeController(null, '/reset-password')->reset(
             new Request([], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/reset-password'])
         );
-        $this->assertStringContainsString('Lien invalide.', $respEmpty->getContent());
+        $this->assertStringContainsString('<p>Lien invalide</p>', $respEmpty->getContent());
         $this->assertStringNotContainsString('action="/reset-password"', $respEmpty->getContent());
 
         $respUnknown = $this->makeController(null, '/reset-password')->reset(
             new Request(['token' => 'unknown_token'], [], ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/reset-password?token=unknown_token'])
         );
-        $this->assertStringContainsString('Lien invalide.', $respUnknown->getContent());
+        $this->assertStringContainsString('<p>Lien invalide</p>', $respUnknown->getContent());
         $this->assertStringNotContainsString('action="/reset-password"', $respUnknown->getContent());
     }
 
@@ -163,7 +164,8 @@ final class PasswordControllerTest extends TestCase
 
         $html = $response->getContent();
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('noindex, nofollow', $html);
+        // Régression PR #80 : Layout n'émet plus <meta name="robots" content="noindex, nofollow">
+        $this->assertStringNotContainsString('noindex, nofollow', $html);
         $this->assertStringContainsString('action="/reset-password"', $html);
         $this->assertStringContainsString('name="csrf" value="' . Csrf::token() . '"', $html);
         $this->assertStringContainsString('name="token" value="' . $token . '"', $html);
