@@ -74,6 +74,25 @@ final class UserRepository
     }
 
     /**
+     * Renvoie une page de membres vérifiés avec les métadonnées de pagination.
+     *
+     * @return array{members: User[], page: int, pages: int, total: int}
+     */
+    public function paginateMembers(int $page, int $perPage = 10): array
+    {
+        $total = $this->countMembers();
+        $pages = max(1, (int) ceil($total / $perPage));
+        $page = max(1, min($page, $pages));
+
+        return [
+            'members' => $this->findPage($perPage, ($page - 1) * $perPage),
+            'page'    => $page,
+            'pages'   => $pages,
+            'total'   => $total,
+        ];
+    }
+
+    /**
      * Remplace le login d'un compte.
      *
      * @param int    $id    Identifiant du compte

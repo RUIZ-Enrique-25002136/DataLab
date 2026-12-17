@@ -32,16 +32,10 @@ class MemberController
             return Response::redirect('/login');
         }
 
-        $total = $this->users->countMembers();
-        $pages = max(1, (int) ceil($total / self::PER_PAGE));
         $page = filter_var($request->get('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $page = $page === false ? 1 : min($page, $pages);
+        $pagination = $this->users->paginateMembers($page === false ? 1 : $page, self::PER_PAGE);
 
-        return $this->view->render('members', [
-            'members' => $this->users->findPage(self::PER_PAGE, ($page - 1) * self::PER_PAGE),
-            'page'    => $page,
-            'pages'   => $pages,
-            'total'   => $total,
+        return $this->view->render('members', $pagination + [
             'title'   => 'Membres',
             'noindex' => true,
         ]);
