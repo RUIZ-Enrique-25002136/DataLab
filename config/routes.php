@@ -45,4 +45,6 @@ return [
     ['POST', '/professor/sessions/create', [ProfessorController::class, 'createSession']],
     ['POST', '/professor/sessions/assign', [ProfessorController::class, 'assignGroups']],
     ['POST', '/professor/sessions/delete', [ProfessorController::class, 'deleteSession']],
+    ['POST', '/professor/groups/add-student', [ProfessorController::class, 'addStudent']],
+    ['POST', '/professor/groups/remove-student', [ProfessorController::class, 'removeStudent']],
 ];

@@ -3,6 +3,9 @@
  * @var \App\Models\TeachingSession[]               $sessions
  * @var \App\Models\StudentGroup[]                  $groups
  * @var array<int, int[]>                           $assignedGroups
+ * @var \App\Models\StudentGroup[]                  $managedGroups
+ * @var array<int, \App\Models\User[]>              $groupMembers
+ * @var \App\Models\User[]                          $students
  * @var string[]                                    $errors
  * @var string|null                                 $success
  * @var string                                      $title
@@ -18,6 +21,7 @@ use App\View\Head;
 use App\View\Input;
 use App\View\Layout;
 use App\View\Paragraph;
+use App\View\Select;
 use App\View\Tag;
 
 $children = [
@@ -114,5 +118,71 @@ if ($sessions === []) {
 }
 
 $children[] = new Tag('section', $listSection, 'account-section');
+
+// -------------------------------------------------------------------------
+// 3. Gestion des élèves dans les groupes liés aux séances du professeur
+// -------------------------------------------------------------------------
+$membersSection = [
+    new Head('Élèves de mes groupes', 2),
+];
+
+if ($managedGroups === []) {
+    $membersSection[] = new Paragraph([
+        'Assignez d’abord au moins un groupe TD ou TP à une de vos séances pour gérer ses élèves.',
+    ], 'members-empty');
+} else {
+    foreach ($managedGroups as $group) {
+        $members = $groupMembers[$group->id] ?? [];
+        $count = count($members);
+        $membersSection[] = new Head("{$group->name} ({$group->type}) — {$count} élève" . ($count > 1 ? 's' : ''), 3);
+
+        $memberIds = array_map(fn($m) => $m->id, $members);
+        $availableStudents = [];
+        foreach ($students as $student) {
+            if (!in_array($student->id, $memberIds, true)) {
+                $availableStudents[$student->id] = "{$student->displayName()} ({$student->email})";
+            }
+        }
+
+        if ($availableStudents !== []) {
+            $firstStudentId = (int) array_key_first($availableStudents);
+            $membersSection[] = new Form('post', '/professor/groups/add-student', [
+                new Select('user_id', $availableStudents, $firstStudentId, 'Élève à ajouter dans ' . $group->name),
+                new Button('Ajouter', 'group_id', (string) $group->id, 'submit', 'btn btn-primary btn-sm'),
+            ], 'admin-role-form');
+        }
+
+        if ($members === []) {
+            $membersSection[] = new Paragraph(['Aucun élève dans ce groupe.'], 'members-empty');
+        } else {
+            $memberRows = [];
+            foreach ($members as $member) {
+                $memberRows[] = new Tag('tr', [
+                    new Tag('td', [$member->displayName()], 'member-login'),
+                    new Tag('td', [$member->email]),
+                    new Tag('td', [
+                        new Form('post', '/professor/groups/remove-student', [
+                            new Tag('input', [], '', ['type' => 'hidden', 'name' => 'group_id', 'value' => (string) $group->id]),
+                            new Button('Retirer', 'user_id', (string) $member->id, 'submit', 'btn btn-danger btn-sm'),
+                        ], 'admin-role-form'),
+                    ]),
+                ]);
+            }
+
+            $membersSection[] = new Tag('table', [
+                new Tag('thead', [
+                    new Tag('tr', [
+                        new Tag('th', ['Élève'], '', ['scope' => 'col']),
+                        new Tag('th', ['Email'], '', ['scope' => 'col']),
+                        new Tag('th', ['Action'], '', ['scope' => 'col']),
+                    ]),
+                ]),
+                new Tag('tbody', $memberRows),
+            ], 'members-table');
+        }
+    }
+}
+
+$children[] = new Tag('section', $membersSection, 'account-section');
 
 return new Layout($title, $user, [new Card($children, 'card members-card')], $currentPath);
