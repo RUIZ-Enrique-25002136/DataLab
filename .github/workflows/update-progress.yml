@@ -1,0 +1,43 @@
+name: Mise à jour automatique de l'avancement
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/data/progress.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-progress
+  cancel-in-progress: false
+
+jobs:
+  update-progress:
+    name: Recalculer docs/data/progress.json
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Analyser le dépôt et mettre à jour progress.json
+        run: node scripts/update-progress.mjs
+
+      - name: Commit et push si modifié
+        run: |
+          if git diff --quiet docs/data/progress.json; then
+            echo "Aucune modification à commiter."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/progress.json
+          git commit -m "chore(docs): mise à jour automatique de l'avancement"
+          git push

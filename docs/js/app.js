@@ -32,6 +32,16 @@
       .replace(/'/g, '&#39;');
   }
 
+  function safeHttpUrl(rawUrl) {
+    if (!rawUrl) return '#';
+    try {
+      const parsed = new URL(String(rawUrl), window.location.href);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '#';
+    } catch {
+      return '#';
+    }
+  }
+
   function formatFr(num, decimals = 1) {
     return Number(num).toLocaleString('fr-FR', {
       minimumFractionDigits: decimals,
@@ -189,7 +199,12 @@
      Theme Switcher
      ========================================================= */
   function initTheme() {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY) || 'system';
+    let saved = 'system';
+    try {
+      saved = localStorage.getItem(THEME_STORAGE_KEY) || 'system';
+    } catch {
+      // Ignore storage access errors in restricted/private mode
+    }
     applyTheme(saved);
 
     const toggleBtn = document.getElementById('theme-toggle-btn');
@@ -212,7 +227,11 @@
       btn.addEventListener('click', () => {
         const value = btn.dataset.themeValue || 'system';
         applyTheme(value);
-        localStorage.setItem(THEME_STORAGE_KEY, value);
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, value);
+        } catch {
+          // Ignore storage access errors
+        }
         dropdown.setAttribute('hidden', '');
         toggleBtn.setAttribute('aria-expanded', 'false');
       });
@@ -321,7 +340,7 @@
     ];
     for (const [id, href] of linkUpdates) {
       const el = document.getElementById(id);
-      if (el && href) el.href = href;
+      if (el && href) el.href = safeHttpUrl(href);
     }
 
     const splitBar = document.getElementById('hero-split-bar');
@@ -357,10 +376,15 @@
     const megaTrack = document.getElementById('mega-track');
     if (megaTrack) megaTrack.setAttribute('aria-valuenow', String(roundedPct));
 
-    document.querySelectorAll('#mega-segments .mega-seg').forEach((seg) => {
-      const step = Number(seg.dataset.step || 0);
-      const ms = stats.milestones.find((m) => m.pct === step);
-      seg.classList.toggle('lit', Boolean(ms && ms.reached));
+    document.querySelectorAll('#mega-segments .mega-seg').forEach((seg, idx) => {
+      const startPct = idx * 6;
+      const segFillPct = clamp(((stats.pct - startPct) / 6) * 100, 0, 100);
+      const fillEl = seg.querySelector('.mega-seg-fill');
+      if (fillEl) {
+        requestAnimationFrame(() => {
+          fillEl.style.width = `${segFillPct.toFixed(1)}%`;
+        });
+      }
     });
 
     const megaFill = document.getElementById('mega-fill');
@@ -372,7 +396,7 @@
       });
     }
 
-    // Floating module markers (grouped when sharing the exact same position to avoid overlap)
+    // Floating module markers (grouped when sharing close positions to avoid overlap)
     const markersEl = document.getElementById('mega-markers');
     if (markersEl) {
       const sortedMods = [...stats.modules].sort((a, b) => a.pct - b.pct);
@@ -389,10 +413,15 @@
 
       markersEl.innerHTML = clusters
         .map((c, idx) => {
-          const label =
-            c.items.length === 1
-              ? `${c.items[0].shortLabel} · ${Math.round(c.items[0].pct)}%`
-              : `${c.items.map((i) => i.shortLabel).join(' / ')} · ${Math.round(c.items[0].pct)}%`;
+          let label;
+          if (c.items.length === 1) {
+            label = `${c.items[0].shortLabel} · ${Math.round(c.items[0].pct)}%`;
+          } else {
+            const allSame = c.items.every((i) => Math.round(i.pct) === Math.round(c.items[0].pct));
+            label = allSame
+              ? `${c.items.map((i) => i.shortLabel).join(' / ')} · ${Math.round(c.items[0].pct)}%`
+              : c.items.map((i) => `${i.shortLabel} ${Math.round(i.pct)}%`).join(' / ');
+          }
           const delay = (idx * 0.35).toFixed(2);
           return `
             <div class="mega-marker" style="left: ${c.pos.toFixed(1)}%; animation-delay: ${delay}s;">
@@ -676,7 +705,8 @@
     strip.innerHTML = (commits || [])
       .map((c) => {
         const shortSha = String(c.sha || '').slice(0, 7);
-        const url = c.url || (repo ? `https://github.com/${repo}/commit/${shortSha}` : '#');
+        const rawUrl = c.url || (repo ? `https://github.com/${repo}/commit/${shortSha}` : '#');
+        const url = safeHttpUrl(rawUrl);
         return `
           <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="commit-card">
             <div>
@@ -743,6 +773,16 @@
         // Ignore quota errors
       }
       renderCommits(liveCommits, repo, true);
+
+      const latestDate = liveCommits[0]?.date;
+      if (latestDate) {
+        const freshEl = document.getElementById('freshness-text');
+        const updatedMs = new Date(data.project?.updatedAt || 0).getTime();
+        const latestMs = new Date(latestDate).getTime();
+        if (freshEl && !Number.isNaN(latestMs) && latestMs > updatedMs) {
+          freshEl.textContent = `MÀJ ${formatShortDate(latestDate)}`;
+        }
+      }
     } catch {
       // Network error or timeout: keep fallback snapshot silently
     }
