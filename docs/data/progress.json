@@ -1,0 +1,554 @@
+{
+  "project": {
+    "name": "DataLab",
+    "brandAccent": "WATCH",
+    "tagline": "SAÉ S3 · BUT Informatique · IUT d'Aix-Marseille",
+    "question": "DataLab est-il prêt pour les TP ?",
+    "description": "Suivi en temps réel de l'avancement du projet DataLab — du socle MVC et l'authentification jusqu'à l'orchestration multi-SGBD, l'exploration SQL et le monitoring enseignant.",
+    "repo": "RUIZ-Enrique-25002136/DataLab",
+    "siteUrl": "https://beghin.alwaysdata.net",
+    "figmaUrl": "https://www.figma.com/site/UInhXhIDhdZQ0ArzY0gfpc/Sans-titre?node-id=12-533&t=pdyE0wRAgghEqfpx-0",
+    "startedAt": "2026-09-18T13:48:50+02:00",
+    "targetDate": null,
+    "updatedAt": "2026-12-17T11:15:00+01:00",
+    "totalCommits": 183,
+    "ecoIndex": {
+      "grade": "A",
+      "score": 95.48
+    },
+    "team": [
+      "Hugo BANTI",
+      "Timothée BEGHIN",
+      "Vladislav DUMONT",
+      "Leny ROSSINES",
+      "Enrique RUIZ"
+    ]
+  },
+  "pinned": {
+    "author": "Équipe DataLab",
+    "date": "2026-12-17",
+    "badge": "Sprint actuel",
+    "title": "Cap sur les groupes TD/TP et les séances",
+    "body": "Le socle MVC, l'authentification, le profil, la CI/CD (PHPStan + PHPUnit + Alwaysdata) et la gestion admin des rôles sont en place. Les modèles de groupes (student_groups) et séances (teaching_sessions) sont en cours d'intégration avant d'attaquer la couche multi-SGBD et l'éditeur SQL.",
+    "history": [
+      {
+        "date": "2026-11-07",
+        "author": "Vladislav DUMONT",
+        "badge": "Conception & BDD",
+        "title": "MCD ajouté & amorce Groupes / Séances",
+        "body": "Ajout du Modèle Conceptuel de Données (Ressources/MCD.loo), enrichissement du schéma SQL (student_groups, group_members, teaching_sessions, session_groups) et premiers dépôts PHP."
+      },
+      {
+        "date": "2026-11-02",
+        "author": "Équipe DataLab",
+        "badge": "UML & Sécurité",
+        "title": "Diagrammes UML & gestion des rôles admin",
+        "body": "Validation du diagramme de cas d'utilisation, du diagramme séquentiel de connexion et mise en place de l'administration des rôles (/adminRole)."
+      },
+      {
+        "date": "2026-10-21",
+        "author": "Équipe DataLab",
+        "badge": "Utilisateurs",
+        "title": "Types d'utilisateurs & User Stories v2",
+        "body": "Mise à jour des User Stories après la 2e réunion et ajout des rôles Élève / Professeur / Admin dans la base et les contrôleurs."
+      },
+      {
+        "date": "2026-10-07",
+        "author": "Timothée BEGHIN",
+        "badge": "Qualité",
+        "title": "Audit EcoIndex : Grade A (95,48/100)",
+        "body": "Premier audit de performance environnementale sur Alwaysdata : 5 requêtes, 1 ko transféré, 35 éléments DOM, note EcoIndex A."
+      },
+      {
+        "date": "2026-09-18",
+        "author": "Enrique Ruiz",
+        "badge": "Lancement",
+        "title": "Initialisation du dépôt DataLab",
+        "body": "Création du dépôt SAÉ S3, définition du cadrage fonctionnel et mise en place de l'architecture PHP MVC sans framework."
+      }
+    ]
+  },
+  "milestones": [
+    {
+      "id": "socle",
+      "pct": 6,
+      "label": "Socle MVC & CI",
+      "moduleId": "conception-qualite",
+      "threshold": 60
+    },
+    {
+      "id": "auth",
+      "pct": 12,
+      "label": "Auth & Comptes",
+      "moduleId": "auth-comptes",
+      "threshold": 65
+    },
+    {
+      "id": "orga",
+      "pct": 18,
+      "label": "Rôles & Groupes",
+      "moduleId": "organisation-pedagogique",
+      "threshold": 80
+    },
+    {
+      "id": "sgbd",
+      "pct": 24,
+      "label": "Bases & SGBD",
+      "moduleId": "bases-sgbd",
+      "threshold": 80
+    },
+    {
+      "id": "sql",
+      "pct": 30,
+      "label": "Requêtage SQL",
+      "moduleId": "exploration-requetage",
+      "threshold": 80
+    }
+  ],
+  "pillars": [
+    {
+      "id": "foundations",
+      "label": "Socle, Auth & Qualité",
+      "moduleIds": ["conception-qualite", "auth-comptes"],
+      "color": "teal"
+    },
+    {
+      "id": "pedagogy",
+      "label": "Rôles & Organisation",
+      "moduleIds": ["roles-admin", "organisation-pedagogique"],
+      "color": "blue"
+    },
+    {
+      "id": "sql-core",
+      "label": "SGBD, SQL & Monitoring",
+      "moduleIds": ["bases-sgbd", "exploration-requetage", "monitoring-traces"],
+      "color": "violet"
+    }
+  ],
+  "modules": [
+    {
+      "id": "conception-qualite",
+      "shortLabel": "Socle",
+      "title": "Conception, Qualité & CI/CD",
+      "summary": "Cadrage, diagrammes UML/MCD, socle MVC PHP sans framework, tests et pipeline GitHub Actions vers Alwaysdata.",
+      "weight": 15,
+      "order": 1,
+      "tags": ["Infra / Back", "Qualité"],
+      "tasks": [
+        {
+          "id": "cq-1",
+          "label": "Cadrage & User Stories validés",
+          "ref": "Ressources/Cadrage.md, UserStories.md",
+          "status": "done"
+        },
+        {
+          "id": "cq-2",
+          "label": "Diagrammes UML & MCD",
+          "ref": "caseDiagram, diagrammeSequentielle, MCD.loo, DiagrammeClasses",
+          "status": "done"
+        },
+        {
+          "id": "cq-3",
+          "label": "Architecture PHP MVC sans framework (routeur, autoloader, CSRF, PDO, XSS)",
+          "ref": "src/Core/*, autoload.php",
+          "status": "done"
+        },
+        {
+          "id": "cq-4",
+          "label": "Pipeline CI/CD GitHub Actions (php -l, PHPStan niv. 5, PHPUnit, MariaDB, Alwaysdata)",
+          "ref": ".github/workflows/ci-cd.yml",
+          "status": "done"
+        },
+        {
+          "id": "cq-5",
+          "label": "Validations externes & maquette (EcoIndex A 95,48, Lighthouse, Figma)",
+          "ref": "Validations externes/",
+          "status": "done"
+        },
+        {
+          "id": "cq-6",
+          "label": "Couverture de tests unitaires & intégration",
+          "ref": "tests/ (3 suites en place, à étendre aux nouveaux modules)",
+          "status": "in_progress",
+          "progress": 35
+        },
+        {
+          "id": "cq-7",
+          "label": "État de l'art & positionnement par rapport à l'existant",
+          "ref": "Cadrage §6",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "auth-comptes",
+      "shortLabel": "Auth",
+      "title": "Authentification & Comptes",
+      "summary": "Inscription avec confirmation email, connexion sécurisée, réinitialisation de mot de passe, profil et annuaire.",
+      "weight": 15,
+      "order": 2,
+      "tags": ["Étudiant", "Infra / Back"],
+      "tasks": [
+        {
+          "id": "ac-1",
+          "label": "Inscription & confirmation email par token",
+          "ref": "/register, /verify · AuthController.php",
+          "status": "done"
+        },
+        {
+          "id": "ac-2",
+          "label": "Connexion / déconnexion sécurisée (password_hash, session_regenerate_id, CSRF)",
+          "ref": "/login, /logout · AuthController.php",
+          "status": "done"
+        },
+        {
+          "id": "ac-3",
+          "label": "Mot de passe oublié & réinitialisation",
+          "ref": "/forgot-password, /reset-password · PasswordController.php",
+          "status": "done"
+        },
+        {
+          "id": "ac-4",
+          "label": "Page « Mon compte » (modifier login, mot de passe, supprimer le compte)",
+          "ref": "/account · AccountController.php",
+          "status": "done"
+        },
+        {
+          "id": "ac-5",
+          "label": "Liste paginée des membres vérifiés",
+          "ref": "/members · MemberController.php",
+          "status": "done"
+        },
+        {
+          "id": "ac-6",
+          "label": "Inscription par mail universitaire (AMU dans un premier temps, puis générique)",
+          "ref": "Cadrage §2",
+          "status": "todo"
+        },
+        {
+          "id": "ac-7",
+          "label": "Configuration des URL de SGBD dans le profil utilisateur",
+          "ref": "Cadrage §3.3",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "roles-admin",
+      "shortLabel": "Rôles",
+      "title": "Rôles & Administration",
+      "summary": "Gestion des rôles Étudiant / Enseignant / Admin, bascule de vue façon AMeTICE, modération et supervision globale.",
+      "weight": 12,
+      "order": 3,
+      "tags": ["Admin", "Enseignant"],
+      "tasks": [
+        {
+          "id": "ra-1",
+          "label": "Système de 3 rôles en base (1 = Étudiant, 2 = Enseignant, 3 = Admin)",
+          "ref": "sql/schema.sql, User.php",
+          "status": "done"
+        },
+        {
+          "id": "ra-2",
+          "label": "Interface admin de modification des rôles",
+          "ref": "/adminRole · AdminController.php",
+          "status": "done"
+        },
+        {
+          "id": "ra-3",
+          "label": "Cumul de plusieurs rôles & bascule de rôle actif façon AMeTICE (« voir comme un élève »)",
+          "ref": "Cadrage §1",
+          "status": "todo"
+        },
+        {
+          "id": "ra-4",
+          "label": "Création directe de comptes et profils enseignants par l'administrateur",
+          "ref": "UserStories §3",
+          "status": "todo"
+        },
+        {
+          "id": "ra-5",
+          "label": "Modération : bannissement et suppression d'utilisateurs",
+          "ref": "UserStories §3",
+          "status": "todo"
+        },
+        {
+          "id": "ra-6",
+          "label": "Vue d'ensemble administrateur des bases de données & gestion de l'espace",
+          "ref": "Cadrage §4.3",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "organisation-pedagogique",
+      "shortLabel": "Groupes",
+      "title": "Cours, Promos & Groupes TD/TP",
+      "summary": "Modélisation et gestion des promotions, groupes de TD/TP avec capacité, séances et affectation des étudiants.",
+      "weight": 13,
+      "order": 4,
+      "tags": ["Enseignant", "Étudiant"],
+      "tasks": [
+        {
+          "id": "op-1",
+          "label": "Schéma SQL des groupes (student_groups, group_members) et séances (teaching_sessions, session_groups)",
+          "ref": "sql/schema.sql",
+          "status": "done"
+        },
+        {
+          "id": "op-2",
+          "label": "Modèle & dépôt des groupes avec capacité et statut",
+          "ref": "StudentGroup.php, GroupRepository.php",
+          "status": "done"
+        },
+        {
+          "id": "op-3",
+          "label": "Modèle & dépôt des séances d'enseignement",
+          "ref": "TeachingSession.php, TeachingSessionRepository.php",
+          "status": "in_progress",
+          "progress": 40
+        },
+        {
+          "id": "op-4",
+          "label": "Contrôleur & vues enseignant pour gérer les groupes",
+          "ref": "ProfessorController.php",
+          "status": "in_progress",
+          "progress": 25
+        },
+        {
+          "id": "op-5",
+          "label": "Gestion des cours, promos et relation N-N cours ↔ promos",
+          "ref": "Cadrage §2",
+          "status": "todo"
+        },
+        {
+          "id": "op-6",
+          "label": "Vue étudiant de ses cours inscrits & liste des élèves inscrits côté enseignant",
+          "ref": "UserStories §1–2",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "bases-sgbd",
+      "shortLabel": "SGBD",
+      "title": "Bases de Données & Multi-SGBD",
+      "summary": "Abstraction PostgreSQL / MySQL / SQLite, bases de référence lecture seule, copies de travail, resynchronisation et partage.",
+      "weight": 18,
+      "order": 5,
+      "tags": ["SGBD & SQL", "Enseignant", "Étudiant"],
+      "tasks": [
+        {
+          "id": "bs-1",
+          "label": "Couche d'abstraction & orchestration multi-SGBD (PostgreSQL, MySQL, SQLite)",
+          "ref": "Cadrage §3.3 & §5",
+          "status": "todo"
+        },
+        {
+          "id": "bs-2",
+          "label": "Dépôt & configuration de bases de référence lecture seule (noms imposés par l'enseignant)",
+          "ref": "Cadrage §3.1",
+          "status": "todo"
+        },
+        {
+          "id": "bs-3",
+          "label": "Création d'espaces & copies de travail personnelles (enseignants & étudiants)",
+          "ref": "Cadrage §3.1",
+          "status": "todo"
+        },
+        {
+          "id": "bs-4",
+          "label": "Resynchronisation d'une copie de travail avec sa base de référence",
+          "ref": "Cadrage §3.1",
+          "status": "todo"
+        },
+        {
+          "id": "bs-5",
+          "label": "Partage d'une base par lien URL ou par ajout nominatif façon Amubox",
+          "ref": "Cadrage §3.2",
+          "status": "todo"
+        },
+        {
+          "id": "bs-6",
+          "label": "Association N-N entre bases de données et cours",
+          "ref": "Cadrage §3.2",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "exploration-requetage",
+      "shortLabel": "SQL",
+      "title": "Exploration & Requêtage SQL",
+      "summary": "Inspecteur de schéma et données, éditeur de requêtes SQL sur copie de travail, visualisation des résultats et erreurs.",
+      "weight": 17,
+      "order": 6,
+      "tags": ["SGBD & SQL", "Étudiant", "Enseignant"],
+      "tasks": [
+        {
+          "id": "er-1",
+          "label": "Exploration du schéma d'une base (tables, colonnes, types, clés primaires/étrangères)",
+          "ref": "Cadrage §4.1",
+          "status": "todo"
+        },
+        {
+          "id": "er-2",
+          "label": "Visualisation & pagination des données d'une table",
+          "ref": "Cadrage §4.1",
+          "status": "todo"
+        },
+        {
+          "id": "er-3",
+          "label": "Éditeur et exécution de requêtes SQL sur la copie de travail",
+          "ref": "Cadrage §4.1",
+          "status": "todo"
+        },
+        {
+          "id": "er-4",
+          "label": "Affichage clair des résultats tabulaires, métriques et erreurs SQL",
+          "ref": "Cadrage §4.1",
+          "status": "todo"
+        },
+        {
+          "id": "er-5",
+          "label": "Choix d'architecture & support éventuel mode SQL / mode PL/SQL séparés",
+          "ref": "Cadrage §7",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "monitoring-traces",
+      "shortLabel": "Monitoring",
+      "title": "Traces d'Usage & Monitoring",
+      "summary": "Collecte des requêtes exécutées, indicateurs quantitatifs (fréquence, ratio erreurs) et suivi par promo, TD, TP ou élève.",
+      "weight": 10,
+      "order": 7,
+      "tags": ["Enseignant", "Infra / Back"],
+      "tasks": [
+        {
+          "id": "mt-1",
+          "label": "Collecte back-end des traces d'usage (requêtes exécutées, horodatage, succès/erreur)",
+          "ref": "Cadrage §5",
+          "status": "todo"
+        },
+        {
+          "id": "mt-2",
+          "label": "Calcul des statistiques quantitatives (fréquence, ratio erreurs / sans erreur)",
+          "ref": "Cadrage §4.2",
+          "status": "todo"
+        },
+        {
+          "id": "mt-3",
+          "label": "Tableau de bord enseignant filtrable par promo, TD, TP ou élève individuel",
+          "ref": "Cadrage §4.2",
+          "status": "todo"
+        }
+      ]
+    }
+  ],
+  "perspectives": [
+    {
+      "id": "mode-exercice",
+      "title": "Mode Exercice",
+      "category": "Pédagogie interactive",
+      "featured": true,
+      "ref": "Cadrage §8.1",
+      "description": "Dérivé du mode requêtage : création d'énoncés côté enseignant, résolution guidée avec vérification automatique de la réponse et indices progressifs côté étudiant."
+    },
+    {
+      "id": "requetage-lego",
+      "title": "Requêtage en mode « LEGO »",
+      "category": "Pédagogie interactive",
+      "featured": false,
+      "ref": "Cadrage §8.1",
+      "description": "Construction visuelle et ludique de requêtes SQL par assemblage de blocs, inspirée de Scratch."
+    },
+    {
+      "id": "visualisation-operateurs",
+      "title": "Visualisation temps réel SQL",
+      "category": "Pédagogie interactive",
+      "featured": false,
+      "ref": "Cadrage §8.1",
+      "description": "Observer en direct l'effet des opérateurs SQL (SELECT, JOIN, GROUP BY…) sur une table jouet."
+    },
+    {
+      "id": "monitoring-qualitatif",
+      "title": "Monitoring qualitatif",
+      "category": "Suivi avancé",
+      "featured": false,
+      "ref": "Cadrage §8.2",
+      "description": "Analyse approfondie de la progression des étudiants et catégorisation des erreurs récurrentes."
+    },
+    {
+      "id": "gamification",
+      "title": "Badges & Quêtes",
+      "category": "Gamification",
+      "featured": false,
+      "ref": "Cadrage §8.3",
+      "description": "Collection de badges / achievements et parcours de quêtes scénarisées pour s'entraîner en autonomie."
+    }
+  ],
+  "recentCommits": [
+    {
+      "sha": "ee6f0cd",
+      "date": "2026-11-07T20:08:27+01:00",
+      "author": "Vladislav DUMONT",
+      "message": "feat(maquetage): Ajout du MCD"
+    },
+    {
+      "sha": "67e4c45",
+      "date": "2026-11-03T09:51:48+01:00",
+      "author": "Vladislav DUMONT",
+      "message": "IMPORTANT : \"Base\" de Diagramme de Classes"
+    },
+    {
+      "sha": "7533449",
+      "date": "2026-11-03T09:34:35+01:00",
+      "author": "Colib",
+      "message": "Diagramme séquentielle de connexion réalisé, en attente d'avancement dans le code afin de mettre en place d'autres diagramme plus important (#110)"
+    },
+    {
+      "sha": "03d6331",
+      "date": "2026-11-02T15:49:41+01:00",
+      "author": "Enrique Ruiz",
+      "message": "Merge pull request #109 from RUIZ-Enrique-25002136/97-ajout-des-fonctionalités-utilisateurs"
+    },
+    {
+      "sha": "4c1c8eb",
+      "date": "2026-11-02T15:47:07+01:00",
+      "author": "RUIZ-Enrique-25002136",
+      "message": "[Features] Ajout fonction admin"
+    },
+    {
+      "sha": "e095c1c",
+      "date": "2026-11-02T14:33:27+01:00",
+      "author": "BANTI-Hugo",
+      "message": "Merge pull request #102 from RUIZ-Enrique-25002136/99-maquetage-diagramme-de-cas"
+    },
+    {
+      "sha": "6cfd9ff",
+      "date": "2026-11-02T14:28:28+01:00",
+      "author": "CoIib",
+      "message": "Diagramme des cas et vérification effectué"
+    },
+    {
+      "sha": "1028268",
+      "date": "2026-10-21T17:26:06+02:00",
+      "author": "Vladislav DUMONT",
+      "message": "Modifications"
+    },
+    {
+      "sha": "ba3880d",
+      "date": "2026-10-21T17:24:20+02:00",
+      "author": "Colib",
+      "message": "Corrections des users stories après la 2ème réunion"
+    },
+    {
+      "sha": "41e76c7",
+      "date": "2026-10-21T16:55:26+02:00",
+      "author": "Enrique Ruiz",
+      "message": "Merge pull request #96 from RUIZ-Enrique-25002136/94-Types-d'utilisateurs"
+    }
+  ]
+}
