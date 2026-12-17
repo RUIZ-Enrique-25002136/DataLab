@@ -47,6 +47,23 @@ final class UserRepository
     }
 
     /**
+     * Renvoie tous les élèves vérifiés, triés par login puis par email.
+     *
+     * @return User[]
+     */
+    public function findAllStudents(): array
+    {
+        $query = $this->pdo->query(
+            'SELECT * FROM `users` WHERE `role` = 1 AND `verified` = TRUE ORDER BY `login`, `email`'
+        );
+
+        return array_map(
+            fn(array $row) => $this->hydrate($row),
+            $query->fetchAll(PDO::FETCH_ASSOC)
+        );
+    }
+
+    /**
      * Renvoie une page de la liste des membres vérifiés, du plus récent au plus ancien.
      *
      * @param int $limit  Nombre de membres par page
