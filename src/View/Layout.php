@@ -71,6 +71,9 @@ final class Layout extends Component
                 . '<span class="user-badge">' . $this->e($this->user['email']) . '</span>'
                 . $this->link('/members', 'Membres', 'nav-item', $current);
 
+            if ($role === User::ROLE_TEACHER || $role === User::ROLE_ADMIN) {
+                $links .= $this->link('/professor/sessions', 'Mes TD / TP', 'nav-item', $current);
+            }
             if ($role === User::ROLE_ADMIN) {
                 $links .= $this->link('/admin/groups', 'Groupes', 'nav-item', $current)
                     . $this->link('/adminRole', 'Rôles', 'nav-item', $current);

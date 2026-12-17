@@ -35,3 +35,20 @@ CREATE TABLE IF NOT EXISTS group_members (
     CONSTRAINT fk_gm_user  FOREIGN KEY (user_id)  REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS teaching_sessions (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    type ENUM('TD', 'TP') NOT NULL,
+    professor_id INT UNSIGNED NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_ts_prof FOREIGN KEY (professor_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS session_groups (
+    session_id INT UNSIGNED NOT NULL,
+    group_id INT UNSIGNED NOT NULL,
+    PRIMARY KEY (session_id, group_id),
+    CONSTRAINT fk_sg_session FOREIGN KEY (session_id) REFERENCES teaching_sessions(id) ON DELETE CASCADE,
+    CONSTRAINT fk_sg_group   FOREIGN KEY (group_id)   REFERENCES student_groups(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

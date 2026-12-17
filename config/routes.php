@@ -7,6 +7,7 @@ use App\Controller\AuthController;
 use App\Controller\PasswordController;
 use App\Controller\HomeController;
 use App\Controller\MemberController;
+use App\Controller\ProfessorController;
 
 return [
     ['GET',  '/', [HomeController::class, 'index'], 'Accueil', true],
@@ -40,4 +41,8 @@ return [
     ['POST', '/admin/groups/delete', [AdminGroupController::class, 'deleteGroup']],
     ['POST', '/admin/groups/assign', [AdminGroupController::class, 'assignStudent']],
     ['POST', '/admin/groups/status', [AdminGroupController::class, 'updateStatus']],
+    ['GET',  '/professor/sessions', [ProfessorController::class, 'index'], 'Mes séances TD / TP', false],
+    ['POST', '/professor/sessions/create', [ProfessorController::class, 'createSession']],
+    ['POST', '/professor/sessions/assign', [ProfessorController::class, 'assignGroups']],
+    ['POST', '/professor/sessions/delete', [ProfessorController::class, 'deleteSession']],
 ];
