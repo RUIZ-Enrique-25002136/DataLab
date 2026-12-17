@@ -13,26 +13,37 @@ final class GroupRepository
     public function __construct(private readonly PDO $pdo) {}
 
     /**
-     * Renvoie tous les groupes, triés par type (TD puis TP) puis par nom.
+     * Renvoie tous les groupes, triés par année, option, type (TD puis TP) et nom.
      *
      * @return StudentGroup[]
      */
     public function findAll(): array
     {
-        $request = $this->pdo->prepare('SELECT * FROM `student_groups` ORDER BY `type`, `name`');
+        $request = $this->pdo->prepare(
+            'SELECT g.*
+             FROM `student_groups` g
+             INNER JOIN `promotions` p ON p.`id` = g.`promotion_id`
+             ORDER BY p.`year` ASC, g.`track` ASC, g.`type` ASC, g.`name` ASC'
+        );
         $request->execute();
 
         return array_map(fn(array $row) => $this->hydrate($row), $request->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /**
-     * Renvoie tous les groupes d'un type donné ('TD' ou 'TP').
+     * Renvoie tous les groupes d'un type donné ('TD' ou 'TP'), triés par année, option et nom.
      *
      * @return StudentGroup[]
      */
     public function findByType(string $type): array
     {
-        $request = $this->pdo->prepare('SELECT * FROM `student_groups` WHERE `type` = :type ORDER BY `name`');
+        $request = $this->pdo->prepare(
+            'SELECT g.*
+             FROM `student_groups` g
+             INNER JOIN `promotions` p ON p.`id` = g.`promotion_id`
+             WHERE g.`type` = :type
+             ORDER BY p.`year` ASC, g.`track` ASC, g.`name` ASC'
+        );
         $request->execute(['type' => $type]);
 
         return array_map(fn(array $row) => $this->hydrate($row), $request->fetchAll(PDO::FETCH_ASSOC));
@@ -51,21 +62,28 @@ final class GroupRepository
     }
 
     /**
-     * Crée un nouveau groupe (en statut 'provisional' par défaut) et renvoie son ID.
+     * Crée un nouveau groupe (en statut 'provisional' par défaut) et renvoie son ID,
+     * ou null si un groupe du même nom existe déjà dans cette promotion.
      */
-    public function create(string $name, string $type, ?int $parentId = null): int
+    public function create(int $promotionId, string $name, string $type, ?string $track = null, ?int $parentId = null): ?int
     {
         $request = $this->pdo->prepare(
-            'INSERT INTO `student_groups` (`name`, `type`, `parent_id`)
-             VALUES (:name, :type, :parent_id)'
+            'INSERT INTO `student_groups` (`promotion_id`, `name`, `type`, `track`, `parent_id`)
+             VALUES (:promotion_id, :name, :type, :track, :parent_id)'
         );
-        $request->execute([
-            'name'      => $name,
-            'type'      => $type,
-            'parent_id' => $parentId,
-        ]);
+        try {
+            $request->execute([
+                'promotion_id' => $promotionId,
+                'name'         => $name,
+                'type'         => $type,
+                'track'        => $track,
+                'parent_id'    => $parentId,
+            ]);
 
-        return (int) $this->pdo->lastInsertId();
+            return (int) $this->pdo->lastInsertId();
+        } catch (PDOException) {
+            return null;
+        }
     }
 
     /**
@@ -271,8 +289,10 @@ final class GroupRepository
     {
         return new StudentGroup(
             (int) $row['id'],
+            (int) $row['promotion_id'],
             (string) $row['name'],
             (string) $row['type'],
+            $row['track'] !== null ? (string) $row['track'] : null,
             $row['parent_id'] !== null ? (int) $row['parent_id'] : null,
             (string) $row['status'],
         );

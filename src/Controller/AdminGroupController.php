@@ -7,6 +7,8 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\View;
 use App\Models\GroupRepository;
+use App\Models\PromotionRepository;
+use App\Models\StudentGroup;
 use App\Models\User;
 use App\Models\UserRepository;
 
@@ -22,6 +24,7 @@ class AdminGroupController
     public function __construct(
         private UserRepository $users,
         private GroupRepository $groups,
+        private PromotionRepository $promotions,
         private View $view,
     ) {}
 
@@ -62,6 +65,8 @@ class AdminGroupController
         }
 
         $parentId = null;
+        $promotionId = null;
+        $track = null;
 
         if ($type === 'TP') {
             $parsedParent = filter_var($request->get('parent_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -73,9 +78,33 @@ class AdminGroupController
                 return $this->renderPage(['Le groupe de TD parent sélectionné est introuvable.']);
             }
             $parentId = $parent->id;
+            $promotionId = $parent->promotionId;
+            $track = $parent->track;
+        } else {
+            $parsedPromo = filter_var($request->get('promotion_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($parsedPromo === false) {
+                return $this->renderPage(['Veuillez sélectionner une promotion.']);
+            }
+            $promotion = $this->promotions->findById($parsedPromo);
+            if ($promotion === null) {
+                return $this->renderPage(['Promotion introuvable.']);
+            }
+            $promotionId = $promotion->id;
+
+            $rawTrack = trim((string) $request->get('track', ''));
+            if ($promotion->year === 1) {
+                $track = null;
+            } else {
+                if (!array_key_exists($rawTrack, StudentGroup::TRACKS)) {
+                    return $this->renderPage(['À partir de la 2ème année, vous devez choisir Groupe A (Crypto) ou Groupe B (Dev).']);
+                }
+                $track = $rawTrack;
+            }
         }
 
-        $this->groups->create($name, $type, $parentId);
+        if ($this->groups->create($promotionId, $name, $type, $track, $parentId) === null) {
+            return $this->renderPage(['Un groupe avec ce nom existe déjà dans cette promotion.']);
+        }
 
         return $this->renderPage([], "Le groupe « {$name} » a été créé en statut provisoire.");
     }
@@ -186,6 +215,7 @@ class AdminGroupController
         return $this->view->render('admin_groups', [
             'groups'          => $groups,
             'tdGroups'        => $this->groups->findByType('TD'),
+            'promotions'      => $this->promotions->findAll(),
             'memberCounts'    => $memberCounts,
             'students'        => $this->users->findAllStudents(),
             'studentGroupMap' => $this->groups->findStudentGroupMap(),
