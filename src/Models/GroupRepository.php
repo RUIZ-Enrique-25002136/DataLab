@@ -223,6 +223,46 @@ final class GroupRepository
     }
 
     /**
+     * Retire un élève d'un groupe donné (et des TP enfants s'il s'agit d'un TD).
+     */
+    public function removeStudentFromGroup(int $userId, int $groupId): bool
+    {
+        $group = $this->findById($groupId);
+        if ($group === null) {
+            return false;
+        }
+
+        try {
+            $this->pdo->beginTransaction();
+
+            $delete = $this->pdo->prepare(
+                'DELETE FROM `group_members` WHERE `group_id` = :group_id AND `user_id` = :user_id'
+            );
+            $delete->execute(['group_id' => $groupId, 'user_id' => $userId]);
+            $removed = $delete->rowCount();
+
+            if ($group->type === 'TD') {
+                $deleteChildren = $this->pdo->prepare(
+                    'DELETE gm
+                     FROM `group_members` gm
+                     INNER JOIN `student_groups` g ON g.`id` = gm.`group_id`
+                     WHERE gm.`user_id` = :user_id AND g.`parent_id` = :td_id'
+                );
+                $deleteChildren->execute(['user_id' => $userId, 'td_id' => $groupId]);
+                $removed += $deleteChildren->rowCount();
+            }
+
+            $this->pdo->commit();
+            return $removed > 0;
+        } catch (PDOException) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            return false;
+        }
+    }
+
+    /**
      * Transforme une ligne SQL de `student_groups` en objet StudentGroup.
      *
      * @param array<string, mixed> $row

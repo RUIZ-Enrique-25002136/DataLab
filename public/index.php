@@ -7,7 +7,9 @@ use App\Controller\AuthController;
 use App\Controller\PasswordController;
 use App\Controller\HomeController;
 use App\Controller\MemberController;
+use App\Controller\ProfessorController;
 use App\Models\GroupRepository;
+use App\Models\TeachingSessionRepository;
 use App\Models\UserRepository;
 use App\Core\Database;
 use App\Core\Env;
@@ -29,6 +31,7 @@ $request = Request::createFromGlobals();
 $pdo = Database::connexion();
 $users = new UserRepository($pdo);
 $groups = new GroupRepository($pdo);
+$sessions = new TeachingSessionRepository($pdo);
 $view = new View($root . '/src/views', [
     'user'        => $_SESSION['user'] ?? null,
     'currentPath' => $request->getPath(),
@@ -43,6 +46,7 @@ $factories = [
     MemberController::class     => fn() => new MemberController($users, $view),
     AdminController::class      => fn() => new AdminController($users, $view),
     AdminGroupController::class => fn() => new AdminGroupController($users, $groups, $view),
+    ProfessorController::class  => fn() => new ProfessorController($users, $groups, $sessions, $view),
 ];
 $router = new Router(require $root . '/config/routes.php', $factories, $view);
 $router->dispatch($request)->send();
