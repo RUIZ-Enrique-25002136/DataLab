@@ -11,8 +11,8 @@ final class Paragraph extends Component
     public function render(): string
     {
         $html = '';
-        $class = $this->e($this->class);
         $html = $this->renderAll($this->children);
-        return '<p ' . $class . '>' . $html . '</p>';
+        $attr = $this->class !== '' ? ' class="' . $this->e($this->class) . '"' : '';
+        return '<p' . $attr . '>' . $html . '</p>';
     }
 }
