@@ -8,12 +8,11 @@ use App\Core\Response;
 use App\Core\View;
 use App\Models\User;
 use App\Models\UserRepository;
-use App\Core\Env;   
-
+use App\Core\Env;
 use DateTimeImmutable;
 
 /**
- * Administration des rôles des membres, réservée aux administrateurs (role === 3).
+ * Administration des rôles des membres, réservée aux administrateurs.
  */
 class AdminController
 {
@@ -39,7 +38,7 @@ class AdminController
         if ($admin === null) {
             return Response::redirect('/login');
         }
-        if ($admin->role !== 3) {
+        if (!$admin->isAdmin()) {
             return Response::redirect('/');
         }
 
@@ -47,37 +46,13 @@ class AdminController
         $success = false;
 
         if ($request->isPost()) {
-            $targetId = filter_var($request->get('user_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            $newRole = filter_var($request->get('role'), FILTER_VALIDATE_INT);
-
-            if (!Csrf::check()) {
-                $errors[] = 'Session expirée, veuillez réessayer.';
-            } elseif ($targetId === false || $newRole === false || !in_array($newRole, self::ALLOWED_ROLES, true)) {
-                $errors[] = 'Données invalides.';
-            } else {
-                $targetUser = $this->users->findById($targetId);
-                if ($targetUser === null) {
-                    $errors[] = 'Utilisateur introuvable.';
-                } elseif ($targetUser->id === $admin->id && $newRole !== 3) {
-                    $errors[] = 'Vous ne pouvez pas retirer votre propre rôle administrateur.';
-                } elseif ($this->users->updateRole($targetUser->id, $newRole)) {
-                    $success = true;
-                } else {
-                    $errors[] = 'Une erreur est survenue.';
-                }
-            }
+            [$success, $errors] = $this->handleRoleUpdate($request, $admin);
         }
 
-        $total = $this->users->countMembers();
-        $pages = max(1, (int) ceil($total / self::PER_PAGE));
         $page = filter_var($request->get('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $page = $page === false ? 1 : min($page, $pages);
+        $pagination = $this->users->paginateMembers($page === false ? 1 : $page, self::PER_PAGE);
 
-        return $this->view->render('admin_role', [
-            'members' => $this->users->findPage(self::PER_PAGE, ($page - 1) * self::PER_PAGE),
-            'page'    => $page,
-            'pages'   => $pages,
-            'total'   => $total,
+        return $this->view->render('admin_role', $pagination + [
             'errors'  => $errors,
             'success' => $success,
             'title'   => 'Gestion des rôles',
@@ -222,6 +197,38 @@ class AdminController
             . $link;
 
         mail($email, 'Activation de votre compte DataLab', $message);
+    }
+
+    /**
+     * Valide et applique une demande de changement de rôle.
+     *
+     * @return array{0: bool, 1: string[]}
+     */
+    private function handleRoleUpdate(Request $request, User $admin): array
+    {
+        if (!Csrf::check()) {
+            return [false, ['Session expirée, veuillez réessayer.']];
+        }
+
+        $targetId = filter_var($request->get('user_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $newRole = filter_var($request->get('role'), FILTER_VALIDATE_INT);
+
+        if ($targetId === false || $newRole === false || !array_key_exists($newRole, User::ROLES)) {
+            return [false, ['Données invalides.']];
+        }
+
+        $targetUser = $this->users->findById($targetId);
+        if ($targetUser === null) {
+            return [false, ['Utilisateur introuvable.']];
+        }
+        if ($targetUser->id === $admin->id && $newRole !== User::ROLE_ADMIN) {
+            return [false, ['Vous ne pouvez pas retirer votre propre rôle administrateur.']];
+        }
+        if (!$this->users->updateRole($targetUser->id, $newRole)) {
+            return [false, ['Une erreur est survenue.']];
+        }
+
+        return [true, []];
     }
 
     /**

@@ -6,6 +6,17 @@ namespace App\Models;
  */
 final class User
 {
+    public const ROLE_STUDENT = 1;
+    public const ROLE_TEACHER = 2;
+    public const ROLE_ADMIN   = 3;
+
+    /** @var array<int, string> */
+    public const ROLES = [
+        self::ROLE_STUDENT => 'Élève',
+        self::ROLE_TEACHER => 'Professeur',
+        self::ROLE_ADMIN   => 'Admin',
+    ];
+
     /**
      * @param int         $id                  Identifiant en base
      * @param string      $email               Adresse email, unique, qui sert d'identifiant de connexion
@@ -84,5 +95,21 @@ final class User
         }
 
         return in_array($domain, $normalized, true);
+    }
+
+    /**
+     * Renvoie le nom affiché aux autres membres (login, ou « Membre n°id » par défaut).
+     */
+    public function displayName(): string
+    {
+        return $this->login ?? 'Membre n°' . $this->id;
+    }
+
+    /**
+     * Indique si l'utilisateur dispose du rôle administrateur.
+     */
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
     }
 }

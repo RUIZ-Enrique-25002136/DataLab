@@ -1,95 +1,96 @@
 <?php
 /**
- * @var string[]           $errors
- * @var string             $success
- * @var string             $email
- * @var int                $selectedRole
- * @var string[]           $allowedDomains
- * @var \App\Models\User[] $pendingInvitations
+ * @var string[]                         $errors
+ * @var string                           $success
+ * @var string                           $email
+ * @var int                              $selectedRole
+ * @var string[]                         $allowedDomains
+ * @var \App\Models\User[]               $pendingInvitations
+ * @var string                           $title
+ * @var array{id: int, email: string}|null $user
+ * @var string                           $currentPath
  */
-use App\Core\Csrf;
-?>
-<div class="card members-card">
-    <h1>Créer un compte utilisateur</h1>
-    <p><a href="/account" class="btn btn-secondary btn-sm">« Retour à mon compte</a></p>
 
-    <?php if ($success !== ''): ?>
-        <div class="alert alert-success"><?= htmlspecialchars($success) ?></div>
-    <?php endif; ?>
-    <?php if (!empty($errors)): ?>
-        <div class="alert alert-danger">
-            <ul>
-                <?php foreach ($errors as $error): ?>
-                    <li><?= htmlspecialchars($error) ?></li>
-                <?php endforeach; ?>
-            </ul>
-        </div>
-    <?php endif; ?>
+use App\Models\User;
+use App\View\Alert;
+use App\View\Button;
+use App\View\Card;
+use App\View\Form;
+use App\View\Head;
+use App\View\Input;
+use App\View\Layout;
+use App\View\Link;
+use App\View\Paragraph;
+use App\View\Select;
+use App\View\Strong;
+use App\View\Tag;
 
-    <section class="account-section">
-        <h2>Nouvelle invitation</h2>
-        <p>Domaines email autorisés : <strong><?= htmlspecialchars(implode(', ', $allowedDomains)) ?></strong>.</p>
-        <form method="post" action="/admin/users/new">
-            <input type="hidden" name="csrf" value="<?= htmlspecialchars(Csrf::token()) ?>">
-            <p>
-                <label for="email">Adresse email universitaire</label>
-                <input type="email" id="email" name="email" value="<?= htmlspecialchars($email) ?>" placeholder="prenom.nom@etu.univ-amu.fr" required>
-            </p>
-            <p>
-                <label for="role">Rôle</label>
-                <select id="role" name="role">
-                    <option value="1" <?= $selectedRole === 1 ? 'selected' : '' ?>>Élève</option>
-                    <option value="2" <?= $selectedRole === 2 ? 'selected' : '' ?>>Professeur</option>
-                    <option value="3" <?= $selectedRole === 3 ? 'selected' : '' ?>>Admin</option>
-                </select>
-            </p>
-            <button type="submit" class="btn btn-primary">Envoyer l'invitation</button>
-        </form>
-    </section>
+$children = [
+    new Head('Créer un compte utilisateur'),
+    new Paragraph([new Link('« Retour à mon compte', '/account', 'btn btn-secondary btn-sm')]),
+];
 
-    <section class="account-section">
-        <h2>Invitations en attente (<?= count($pendingInvitations) ?>)</h2>
-        <?php if ($pendingInvitations === []): ?>
-            <p class="members-empty">Aucune invitation en attente.</p>
-        <?php else: ?>
-            <table class="members-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Email</th>
-                        <th scope="col">Rôle</th>
-                        <th scope="col">Expire le</th>
-                        <th scope="col">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($pendingInvitations as $invite): ?>
-                        <?php
-                        $roleLabel = match ($invite->role) {
-                            3 => 'Admin',
-                            2 => 'Professeur',
-                            default => 'Élève',
-                        };
-                        $expiresLabel = '—';
-                        if ($invite->activationExpiresAt !== null) {
-                            $ts = strtotime($invite->activationExpiresAt);
-                            $expiresLabel = $ts !== false ? date('d/m/Y H:i', $ts) : $invite->activationExpiresAt;
-                        }
-                        ?>
-                        <tr>
-                            <td><?= htmlspecialchars($invite->email) ?></td>
-                            <td><?= htmlspecialchars($roleLabel) ?></td>
-                            <td class="member-date"><?= htmlspecialchars($expiresLabel) ?></td>
-                            <td>
-                                <form method="post" action="/admin/users/resend" class="admin-role-form">
-                                    <input type="hidden" name="csrf" value="<?= htmlspecialchars(Csrf::token()) ?>">
-                                    <input type="hidden" name="user_id" value="<?= $invite->id ?>">
-                                    <button type="submit" class="btn btn-secondary btn-sm">Renvoyer</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        <?php endif; ?>
-    </section>
-</div>
+if ($success !== '') {
+    $children[] = new Alert([$success], 'success');
+}
+$children[] = new Alert($errors);
+
+$children[] = new Card([
+    new Head('Nouvelle invitation', 2),
+    new Paragraph([
+        'Domaines email autorisés : ',
+        new Strong(implode(', ', $allowedDomains)),
+        '.',
+    ]),
+    new Form('post', '/admin/users/new', [
+        new Input('email', 'Adresse email universitaire', 'email', $email, [
+            'placeholder' => 'prenom.nom@etu.univ-amu.fr',
+        ]),
+        new Paragraph([
+            new Tag('label', ['Rôle'], '', ['for' => 'role']),
+            new Select('role', User::ROLES, $selectedRole, 'Rôle'),
+        ]),
+        new Button('Envoyer l\'invitation', 'action', 'invite'),
+    ]),
+], 'account-section');
+
+$pendingChildren = [new Head('Invitations en attente (' . count($pendingInvitations) . ')', 2)];
+if ($pendingInvitations === []) {
+    $pendingChildren[] = new Paragraph(['Aucune invitation en attente.'], 'members-empty');
+} else {
+    $rows = [];
+    foreach ($pendingInvitations as $invite) {
+        $roleLabel = User::ROLES[$invite->role] ?? 'Élève';
+        $expiresLabel = '—';
+        if ($invite->activationExpiresAt !== null) {
+            $ts = strtotime($invite->activationExpiresAt);
+            $expiresLabel = $ts !== false ? date('d/m/Y H:i', $ts) : $invite->activationExpiresAt;
+        }
+        $rows[] = new Tag('tr', [
+            new Tag('td', [$invite->email]),
+            new Tag('td', [$roleLabel]),
+            new Tag('td', [$expiresLabel], 'member-date'),
+            new Tag('td', [
+                new Form('post', '/admin/users/resend', [
+                    new Button('Renvoyer', 'user_id', (string) $invite->id, 'submit', 'btn btn-secondary btn-sm'),
+                ], 'admin-role-form'),
+            ]),
+        ]);
+    }
+
+    $pendingChildren[] = new Tag('table', [
+        new Tag('thead', [
+            new Tag('tr', [
+                new Tag('th', ['Email'], '', ['scope' => 'col']),
+                new Tag('th', ['Rôle'], '', ['scope' => 'col']),
+                new Tag('th', ['Expire le'], '', ['scope' => 'col']),
+                new Tag('th', ['Action'], '', ['scope' => 'col']),
+            ]),
+        ]),
+        new Tag('tbody', $rows),
+    ], 'members-table');
+}
+
+$children[] = new Card($pendingChildren, 'account-section');
+
+return new Layout($title, $user, [new Card($children, 'card members-card')], $currentPath);
