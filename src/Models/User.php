@@ -97,19 +97,28 @@ final class User
         return in_array($domain, $normalized, true);
     }
 
-    /**
-     * Renvoie le nom affiché aux autres membres (login, ou « Membre n°id » par défaut).
-     */
-    public function displayName(): string
-    {
-        return $this->login ?? 'Membre n°' . $this->id;
-    }
 
-    /**
-     * Indique si l'utilisateur dispose du rôle administrateur.
-     */
     public function isAdmin(): bool
     {
         return $this->role === self::ROLE_ADMIN;
     }
+
+
+
+    /**
+     * Renvoie tous les rôles que ce rôle réel peut temporairement endosser
+     * (lui-même et tous les rôles inférieurs).
+     *
+     * @return int[]
+     */
+    public static function allowedViewsFor(int $realRole): array
+    {
+        return match ($realRole) {
+            self::ROLE_STUDENT => [self::ROLE_STUDENT],
+            self::ROLE_TEACHER => [self::ROLE_STUDENT, self::ROLE_TEACHER],
+            self::ROLE_ADMIN => [self::ROLE_STUDENT, self::ROLE_TEACHER, self::ROLE_ADMIN],
+            default => [],
+        };
+    }
+
 }

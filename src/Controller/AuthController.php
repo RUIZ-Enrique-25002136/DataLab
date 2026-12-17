@@ -62,6 +62,8 @@ class AuthController
                         'id'    => $user->id,
                         'email' => $user->email,
                     ];
+                    $_SESSION['user_role']   = $user->role;
+                    $_SESSION['active_role'] = $user->role;
                 }
             } else {
                 $errors[] = 'Email ou mot de passe incorrect.';

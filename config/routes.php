@@ -6,12 +6,14 @@ use App\Controller\AuthController;
 use App\Controller\PasswordController;
 use App\Controller\HomeController;
 use App\Controller\MemberController;
+use App\Controller\SwitchRoleController;
 
 return [
     ['GET',  '/', [HomeController::class, 'index'], 'Accueil', true],
     ['GET',  '/legal-notice', [HomeController::class, 'legalNotice'], 'Mentions légales', true],
     ['GET',  '/login', [AuthController::class, 'loginForm'], 'Connexion', true],
     ['POST', '/login', [AuthController::class, 'login']],
+    ['POST', '/switch-role', [SwitchRoleController::class, 'handle']],
     ['GET',  '/register', [AuthController::class, 'registerForm'], 'Inscription', false],
     ['POST', '/register', [AuthController::class, 'register']],
     ['GET',  '/logout', [AuthController::class, 'logout']],
