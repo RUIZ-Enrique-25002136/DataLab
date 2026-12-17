@@ -11,6 +11,7 @@ use App\Models\PromotionRepository;
 use App\Models\StudentGroup;
 use App\Models\User;
 use App\Models\UserRepository;
+use PDOException;
 
 /**
  * Gestion des groupes TD/TP (provisoires et définitifs) et affectation des élèves.
@@ -102,8 +103,12 @@ class AdminGroupController
             }
         }
 
-        if ($this->groups->create($promotionId, $name, $type, $track, $parentId) === null) {
-            return $this->renderPage(['Un groupe avec ce nom existe déjà dans cette promotion.']);
+        try {
+            if ($this->groups->create($promotionId, $name, $type, $track, $parentId) === null) {
+                return $this->renderPage(['Un groupe avec ce nom existe déjà dans cette promotion.']);
+            }
+        } catch (PDOException) {
+            return $this->renderPage(['Une erreur technique est survenue lors de la création du groupe.']);
         }
 
         return $this->renderPage([], "Le groupe « {$name} » a été créé en statut provisoire.");

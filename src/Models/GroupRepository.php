@@ -64,6 +64,8 @@ final class GroupRepository
     /**
      * Crée un nouveau groupe (en statut 'provisional' par défaut) et renvoie son ID,
      * ou null si un groupe du même nom existe déjà dans cette promotion.
+     *
+     * @throws PDOException En cas d'erreur SQL autre qu'une violation de contrainte d'unicité
      */
     public function create(int $promotionId, string $name, string $type, ?string $track = null, ?int $parentId = null): ?int
     {
@@ -81,8 +83,12 @@ final class GroupRepository
             ]);
 
             return (int) $this->pdo->lastInsertId();
-        } catch (PDOException) {
-            return null;
+        } catch (PDOException $e) {
+            if ($e->getCode() === '23000' && (int) ($e->errorInfo[1] ?? 0) === 1062) {
+                return null;
+            }
+            error_log('GroupRepository::create() failed: ' . $e->getMessage());
+            throw $e;
         }
     }
 
