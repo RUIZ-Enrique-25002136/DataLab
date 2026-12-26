@@ -4,6 +4,7 @@ use App\Controller\AccountController;
 use App\Controller\AdminController;
 use App\Controller\AdminGroupController;
 use App\Controller\AuthController;
+use App\Controller\CourseController;
 use App\Controller\PasswordController;
 use App\Controller\HomeController;
 use App\Controller\MemberController;
@@ -47,4 +48,9 @@ return [
     ['POST', '/professor/sessions/delete', [ProfessorController::class, 'deleteSession']],
     ['POST', '/professor/groups/add-student', [ProfessorController::class, 'addStudent']],
     ['POST', '/professor/groups/remove-student', [ProfessorController::class, 'removeStudent']],
+    ['GET',  '/professor/courses', [CourseController::class, 'index'], 'Mes cours', false],
+    ['GET',  '/professor/courses/new', [CourseController::class, 'create'], 'Nouveau cours', false],
+    ['POST', '/professor/courses/new', [CourseController::class, 'create']],
+    ['GET',  '/professor/courses/edit', [CourseController::class, 'edit'], 'Modifier un cours', false],
+    ['POST', '/professor/courses/edit', [CourseController::class, 'edit']],
 ];
