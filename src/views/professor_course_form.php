@@ -1,6 +1,7 @@
 <?php
 /**
  * @var \App\Models\Course|null                       $course
+ * @var array{title: string, description: string, content: string}|null $values
  * @var string[]                                      $errors
  * @var string                                        $title
  * @var array{id?: int, email: string, role?: int}|null $user
@@ -15,6 +16,10 @@ use App\View\Head;
 use App\View\Layout;
 use App\View\Link;
 use App\View\Tag;
+
+$titleValue = $values['title'] ?? ($course !== null ? $course->title : '');
+$descriptionValue = $values['description'] ?? ($course !== null ? ($course->description ?? '') : '');
+$contentValue = $values['content'] ?? ($course !== null ? ($course->content ?? '') : '');
 
 $isEdit = $course !== null;
 $action = $isEdit ? '/professor/courses/edit' : '/professor/courses/new';
@@ -40,7 +45,7 @@ $fields[] = new Tag('p', [
         'type'      => 'text',
         'id'        => 'course-title',
         'name'      => 'title',
-        'value'     => $course?->title ?? '',
+        'value'     => $titleValue,
         'required'  => 'required',
         'maxlength' => '120',
     ]),
@@ -49,7 +54,7 @@ $fields[] = new Tag('p', [
 $fields[] = new Tag('p', [
     new Tag('label', ['Description'], '', ['for' => 'course-description']),
     new Tag('br'),
-    new Tag('textarea', [$course?->description ?? ''], '', [
+    new Tag('textarea', [$descriptionValue], '', [
         'id'   => 'course-description',
         'name' => 'description',
         'rows' => '3',
@@ -59,7 +64,7 @@ $fields[] = new Tag('p', [
 $fields[] = new Tag('p', [
     new Tag('label', ['Contenu'], '', ['for' => 'course-content']),
     new Tag('br'),
-    new Tag('textarea', [$course?->content ?? ''], '', [
+    new Tag('textarea', [$contentValue], '', [
         'id'   => 'course-content',
         'name' => 'content',
         'rows' => '8',

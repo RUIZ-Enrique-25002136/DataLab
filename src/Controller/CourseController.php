@@ -50,22 +50,29 @@ class CourseController
             ]);
         }
 
+        $title = $this->readString($request, 'title');
+        $description = $this->readString($request, 'description');
+        $content = $this->readString($request, 'content');
+        $values = [
+            'title'       => $title,
+            'description' => $description,
+            'content'     => $content,
+        ];
+
         if (!Csrf::check()) {
             return $this->view->render('professor_course_form', [
                 'course'  => null,
+                'values'  => $values,
                 'errors'  => ['Session expirée, veuillez réessayer.'],
                 'title'   => 'Nouveau cours',
                 'noindex' => true,
             ]);
         }
 
-        $title = trim((string) $request->get('title', ''));
-        $description = trim((string) $request->get('description', ''));
-        $content = trim((string) $request->get('content', ''));
-
         if ($title === '' || mb_strlen($title) > 120) {
             return $this->view->render('professor_course_form', [
                 'course'  => null,
+                'values'  => $values,
                 'errors'  => ['Le titre doit contenir entre 1 et 120 caractères.'],
                 'title'   => 'Nouveau cours',
                 'noindex' => true,
@@ -111,22 +118,29 @@ class CourseController
             ]);
         }
 
+        $title = $this->readString($request, 'title');
+        $description = $this->readString($request, 'description');
+        $content = $this->readString($request, 'content');
+        $values = [
+            'title'       => $title,
+            'description' => $description,
+            'content'     => $content,
+        ];
+
         if (!Csrf::check()) {
             return $this->view->render('professor_course_form', [
                 'course'  => $course,
+                'values'  => $values,
                 'errors'  => ['Session expirée, veuillez réessayer.'],
                 'title'   => 'Modifier un cours',
                 'noindex' => true,
             ]);
         }
 
-        $title = trim((string) $request->get('title', ''));
-        $description = trim((string) $request->get('description', ''));
-        $content = trim((string) $request->get('content', ''));
-
         if ($title === '' || mb_strlen($title) > 120) {
             return $this->view->render('professor_course_form', [
                 'course'  => $course,
+                'values'  => $values,
                 'errors'  => ['Le titre doit contenir entre 1 et 120 caractères.'],
                 'title'   => 'Modifier un cours',
                 'noindex' => true,
@@ -168,7 +182,7 @@ class CourseController
         $id = $_SESSION['user']['id'] ?? null;
         $user = $id === null ? null : $this->users->findById((int) $id);
 
-        if ($user === null) {
+        if ($user === null || !$user->verified) {
             return Response::redirect('/login');
         }
         if ($user->role !== User::ROLE_TEACHER && !$user->isAdmin()) {
@@ -176,5 +190,12 @@ class CourseController
         }
 
         return $user;
+    }
+
+    private function readString(Request $request, string $key): string
+    {
+        $value = $request->get($key, '');
+
+        return is_string($value) ? trim($value) : '';
     }
 }
