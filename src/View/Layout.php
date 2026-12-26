@@ -72,7 +72,8 @@ final class Layout extends Component
                 . $this->link('/members', 'Membres', 'nav-item', $current);
 
             if ($role === User::ROLE_TEACHER || $role === User::ROLE_ADMIN) {
-                $links .= $this->link('/professor/sessions', 'Mes TD / TP', 'nav-item', $current);
+                $links .= $this->link('/professor/courses', 'Mes cours', 'nav-item', $current)
+                    . $this->link('/professor/sessions', 'Mes TD / TP', 'nav-item', $current);
             }
             if ($role === User::ROLE_ADMIN) {
                 $links .= $this->link('/admin/groups', 'Groupes', 'nav-item', $current)
